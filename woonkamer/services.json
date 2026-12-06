@@ -181,5 +181,29 @@
       "RENDER_EXTERNAL_HOSTNAME": "${HOST}"
     },
     "route": "/eboekhouden"
+  },
+  {
+    "name": "alimentatie",
+    "titel": "Alimentatiecontrole (connector Alimentatie, tool alimentatie_controleren)",
+    "repo": "https://github.com/paulpavlnl/alimentatie-mcp",
+    "branch": "main",
+    "port": 3113,
+    "route": "/alimentatie",
+    "health": "/healthz",
+    "mcpPad": "/mcp",
+    "install": [
+      "npm install --no-audit --no-fund"
+    ],
+    "build": [],
+    "start": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "3113",
+      "MCP_KEY_FILE": "${ROOT}/data/alimentatie-mcp-sleutel.txt",
+      "ALIMENTATIE_TARIEVEN_MAP": "${ROOT}/data/alimentatie-tarieven",
+      "ALIMENTATIE_PADEN": "${ROOT}/data/alimentatie"
+    }
   }
 ]
