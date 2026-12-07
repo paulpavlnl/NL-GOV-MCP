@@ -181,5 +181,28 @@
       "RENDER_EXTERNAL_HOSTNAME": "${HOST}"
     },
     "route": "/eboekhouden"
+  },
+  {
+    "name": "alimentatie",
+    "titel": "Alimentatie (connector Alimentatie, tool alimentatie_berekenen, Excel-rekenmodel)",
+    "repo": "https://github.com/paulpavlnl/alimentatie-mcp",
+    "branch": "main",
+    "port": 3113,
+    "route": "/alimentatie",
+    "health": "/healthz",
+    "mcpPad": "/mcp",
+    "taak": "AlimentatieConnector",
+    "install": [
+      "npm install --no-audit --no-fund"
+    ],
+    "build": [],
+    "start": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "3113",
+      "MCP_KEY_FILE": "${ROOT}/data/alimentatie-mcp-sleutel.txt"
+    }
   }
 ]
