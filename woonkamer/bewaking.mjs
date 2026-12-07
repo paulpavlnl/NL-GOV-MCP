@@ -52,6 +52,7 @@ export const ROUTES = {
   "/spraak": ["/health", "mcp-spraak"],
   "/whatsapp": [null, "mcp-whatsapp"],
   "/onenote": [null, null], // geplande taak OneNoteConnector met eigen waakhond: alleen alarm
+  "/alimentatie": ["/healthz", null], // geplande taak AlimentatieConnector met eigen waakhond: alleen alarm
 };
 
 const nu = () => Date.now();

@@ -121,7 +121,14 @@ function Zet-Dienst($naam, $argumenten, $beschrijving) {
   Write-Host "  $naam"
 }
 $script = Join-Path $Hier 'woonkamer.mjs'
-foreach ($s in $services) { Zet-Dienst "mcp-$($s.name)" "`"$script`" run $($s.name)" "MCP-server $($s.titel) (woonkamer)" }
+foreach ($s in $services | Where-Object { -not $_.taak }) { Zet-Dienst "mcp-$($s.name)" "`"$script`" run $($s.name)" "MCP-server $($s.titel) (woonkamer)" }
+# Servers met "taak" (alimentatie: Excel via COM) draaien niet als NSSM-dienst (LocalSystem heeft geen Office) maar als
+# geplande taak van de aangemelde gebruiker, met eigen waakhond; die registreert het script in de repo zelf.
+foreach ($s in $services | Where-Object { $_.taak }) {
+  $taakScript = Join-Path $Root "repos\$($s.name)\install\installeer-taak.ps1"
+  if (Test-Path $taakScript) { & powershell -NoProfile -ExecutionPolicy Bypass -File $taakScript; Write-Host "  taak $($s.taak)" }
+  else { Write-Warning "$($s.name): $taakScript ontbreekt; taak $($s.taak) niet geregistreerd." }
+}
 Zet-Dienst 'mcp-proxy' "`"$(Join-Path $Hier 'proxy.mjs')`"" 'Ingang voor de MCP-servers achter Tailscale Funnel (woonkamer)'
 
 Stap 'Tailscale Funnel (publiek https)'

@@ -13,7 +13,7 @@ woonkamer-pc (Windows, altijd aan). Claude.ai bereikt ze via Tailscale Funnel op
 | e-Boekhouden | `https://<host>/eboekhouden/mcp/<MCP_AUTH_TOKEN>` (claude.ai bereikt alleen poort 443; :10000 blijft ook werken) |
 | Chromebook-tijd (ManicTime Web source) | `https://<host>/chromebook/ws/<SECRET>/timeline` |
 | Chromebook-tijd (connector: `chromebook_tijdlijn`, `chromebook_status`) | `https://<host>/chromebook/mcp/<sleutel>`; de sleutel maakt de dienst zelf aan in `C:\mcp\data\chromebook-mcp-sleutel.txt` (`MCP_KEY_FILE`) |
-| Alimentatie (connector: `alimentatie_controleren`) | `https://<host>/alimentatie/mcp/<sleutel>`; de sleutel maakt de dienst zelf aan in `C:\mcp\data\alimentatie-mcp-sleutel.txt` (`MCP_KEY_FILE`) |
+| Alimentatie (connector: `alimentatie_berekenen`) | `https://<host>/alimentatie/mcp/<sleutel>`; de sleutel maakt de server zelf aan in `C:\mcp\data\alimentatie-mcp-sleutel.txt` (`MCP_KEY_FILE`). Geen NSSM-dienst maar geplande taak `AlimentatieConnector` van de aangemelde gebruiker (Excel via COM; LocalSystem heeft geen Office), met waakhond `AlimentatieWaakhond`; veld `taak` in `services.json` |
 | WhatsApp, OneNote | `https://<host>/whatsapp/...`, `https://<host>/onenote/...` (via `secrets/services.local.json`) |
 
 De ingevulde URL's staan na de installatie in `C:\mcp\secrets\urls.txt` (`node woonkamer.mjs status`).
@@ -66,6 +66,14 @@ bestand `C:\mcp\data\bewaking\uit`. Terug naar de oude bewaking: `funnel-bewakin
 3. Als administrator: `powershell -ExecutionPolicy Bypass -File C:\mcp\repos\nlgov\woonkamer\install.ps1`
 4. Meldt Funnel dat het nog aangezet moet worden: de getoonde link openen en goedkeuren, script opnieuw draaien.
 
+## Servers als geplande taak (veld `taak`)
+
+Een server die een programma van de aangemelde gebruiker nodig heeft (alimentatie: Excel via COM) draait niet als
+NSSM-dienst onder LocalSystem, maar als geplande taak van die gebruiker (`"taak": "<taaknaam>"` in `services.json`).
+`install.ps1` maakt voor zo'n server geen dienst aan maar draait `repos\<naam>\install\installeer-taak.ps1`
+(taak en waakhond). De uurlijkse update stopt en start zo'n server via zijn poort en `Start-ScheduledTask`; de bewaking
+geeft voor zijn route alleen alarm (de eigen waakhond herstart). Herstarten met de hand kan zonder beheerdersrechten:
+`Stop-Process` op het proces van de poort, dan `Start-ScheduledTask <taaknaam>`.
 ## Een server toevoegen die niet op GitHub staat
 
 Code in `C:\mcp\repos\<naam>`, geheimen in `C:\mcp\secrets\<naam>.json`, en een item in

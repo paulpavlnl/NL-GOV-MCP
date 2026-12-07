@@ -86,6 +86,18 @@ function nssm(...args) {
   return r.status === 0;
 }
 
+/**
+ * Dienst stoppen of herstarten. Een server met "taak" (bijv. alimentatie: Excel via COM, dat niet onder LocalSystem
+ * draait) is geen NSSM-dienst maar een geplande taak van de aangemelde gebruiker: stoppen = het proces op zijn poort
+ * beëindigen; herstarten = daarna de taak starten (de taak heeft ook een vangnet-trigger en een eigen waakhond).
+ */
+function dienstActie(actie, s) {
+  if (!s.taak) return nssm(actie, dienst(s));
+  if (!WIN) return true;
+  const ps = (cmd) => spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { encoding: "utf8", windowsHide: true, timeout: 60_000 }).status === 0;
+  ps(`Get-NetTCPConnection -State Listen -LocalPort ${Number(s.port)} -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }`);
+  return actie === "stop" ? true : ps(`Start-ScheduledTask -TaskName '${String(s.taak).replace(/'/g, "''")}'`);
+}
 /** Bestanden die de draaiende server niet raken: ophalen zonder herstart. */
 export const zonderHerstart = (f) => /\.(md|txt)$/i.test(f) || /^(docs|tests|\.github)\//.test(f) || /^test[-.]/.test(f) || /^LICENSE|^NOTICE/.test(f);
 
@@ -108,7 +120,7 @@ export function setup(s) {
 export function bijwerken(s) {
   const dir = repoDir(s);
   if (!s.repo) return true;
-  if (!existsSync(join(dir, ".git"))) return setup(s) && nssm("restart", dienst(s));
+  if (!existsSync(join(dir, ".git"))) return setup(s) && dienstActie("restart", s);
   if (git(dir, ["fetch", "--quiet", "origin", s.branch]) === null) return log(`${s.name}: GitHub niet bereikbaar`), true;
   const van = git(dir, ["rev-parse", "HEAD"]), naar = git(dir, ["rev-parse", "FETCH_HEAD"]);
   if (!van || !naar || van === naar) return true;
@@ -133,13 +145,13 @@ export function bijwerken(s) {
   if (gewijzigd.some((f) => f.startsWith("woonkamer/"))) nssm("restart", "mcp-proxy");
   if (gewijzigd.every(zonderHerstart)) return true;
   const pakket = gewijzigd.some((f) => /^(package(-lock)?\.json|requirements\.txt)$/.test(f));
-  if (pakket) nssm("stop", dienst(s));
-  if (stappen(s, [...(pakket ? s.install : []), ...s.build])) return nssm("restart", dienst(s)), log(`${s.name}: bijgewerkt en herstart`), true;
+  if (pakket) dienstActie("stop", s);
+  if (stappen(s, [...(pakket ? s.install : []), ...s.build])) return dienstActie("restart", s), log(`${s.name}: bijgewerkt en herstart`), true;
   log(`${s.name}: terug naar ${van.slice(0, 7)}`);
   git(dir, ["reset", "--hard", "--quiet", van]);
-  if (pakket) nssm("stop", dienst(s));
+  if (pakket) dienstActie("stop", s);
   stappen(s, [...(pakket ? s.install : []), ...s.build]);
-  nssm("restart", dienst(s));
+  dienstActie("restart", s);
   return false;
 }
 
