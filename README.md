@@ -52,7 +52,7 @@ Examples:
 | Luchtmeetnet | Live air quality measurements per city/station (NO2, PM10, PM2.5, O3) |
 | Rijkswaterstaat | Water data catalog + real-time measurements |
 | NDW | Traffic discovery/metadata |
-| ORI | Open Raadsinformatie: council documents, agenda items, meetings and decisions of municipalities, provinces and water boards; the text of one document, page by page or only the pages with a term |
+| ORI | Open Raadsinformatie (the OpenBesluitvorming platform, `openraadsinformatie.nl/api`): council documents, meetings and motions of municipalities, provinces and water boards; the text of one document, or only the passages with a term; a meeting's agenda and a motion's votes |
 | NGR | National Geo Register (CSW metadata) |
 | Ruimtelijkeplannen.nl (Wro/Bro) | Vigerende, ontwerp en vervallen ruimtelijke plannen via PDOK WMS, met status- en gemeentefilter |
 | RIVM | Public-health discovery |
@@ -74,7 +74,7 @@ Examples:
 | NS Reisinformatie | Train travel advice, departures/arrivals and disruptions (requires `NS_API_KEY`) |
 | OVapi / NDOV | Realtime public-transport departures per stop + GTFS |
 | BRON verkeersongevallen | Registered road-traffic accidents with location & severity (Rijkswaterstaat WFS) |
-| DNB Statistics | Interest rates, mortgages, pensions, insurers, balance of payments (requires `DNB_API_KEY`) |
+| DNB Statistics | Interest rates, exchange rates, mortgages, savings, pensions, insurers, payments, balance of payments: a built-in catalogue of 88 datasets (searchable without key); data requires `DNB_API_KEY` |
 | NZa Zorgbeeld | Current waiting times for medical-specialist care per institution |
 | Register Overheidsorganisaties | All Dutch government organisations + TOOI identifiers, searchable by name or abbreviation (KOOP) |
 | TenderNed | Public procurement — tender notices, awards, market consultations, filterable by contracting authority; detail with CPV/NUTS codes, winners and award values, and PDF text |
@@ -214,6 +214,8 @@ npm run dev                    # start stdio server (for Claude Desktop / Claude
 npm run dev:sse                # SSE/HTTP server on port 3333
 npm run dev:streamable-http    # Streamable HTTP server on port 3333
 ```
+
+To try the tools from a terminal without an MCP client, use the separate command line client: `npm run cli -- ask "inwoners Utrecht"` (see [Command line client (nlgov)](#command-line-client-nlgov)).
 
 To verify your setup:
 
@@ -358,14 +360,14 @@ Keys can come from the client (the `env` block in `claude_desktop_config.json`, 
 | `NL_GOV_HTTP_MAX_CONCURRENT` | `50` | Most requests served at once in stateless mode (each takes about 15 MB while it runs); more get `503` with `Retry-After` |
 | `NL_GOV_HTTP_SOURCE_HEALTH` | `true` | `false` answers `GET /health/sources` with `404`; `/health` stays |
 | `NL_GOV_TIMEZONE` | `Europe/Amsterdam` | Default timezone used by `nl_gov_ask` for natural date parsing |
-| `KNMI_API_KEY` | — | Required for KNMI weather tools ([get a free token](https://developer.dataplatform.knmi.nl/open-data-api#token)) |
+| `KNMI_API_KEY` | — | Required for KNMI weather tools ([get a free token](https://developer.dataplatform.knmi.nl/open-data-api#token)). The anonymous key KNMI publishes is shared by everyone and soon hits its rate limit (429); a registered key of your own avoids that. |
 | `OVERHEID_API_KEY` | — | Required for API register tool ([request a key](https://apis.developer.overheid.nl/apis/key-aanvragen)) |
 | `BAG_API_KEY` | — | Required for authoritative per-address detail via `bag_address_detail` (Kadaster Individuele Bevragingen REST). Without it the tool returns Locatieserver-only (`data_kwaliteit: "lookup_only"`). ([request access](https://www.kadaster.nl/zakelijk/producten/adressen-en-gebouwen/bag-api-individuele-bevragingen)) |
 | `DSO_API_KEY` | — | Required for `dso_omgevingsdocumenten_search` and `dso_omgevingsdocument_tekst` (DSO Omgevingsdocumenten Presenteren API v8), and for the DSO route of `nl_gov_ask`. Without it, or with characters an HTTP header cannot hold (the key is then not sent), the tools return `not_configured` and `nl_gov_ask` routes Omgevingswet questions as before. ([request access](https://developer.omgevingswet.overheid.nl/formulieren/api-key-aanvragen-0/)) |
 | `NED_API_KEY` | — | Required for `ned_energie_search` (Nationaal Energie Dashboard). Without it the tool returns `not_configured`. ([request a free key](https://ned.nl/nl/api)) |
 | `EP_ONLINE_API_KEY` | — | Required for `ep_online_energielabel` (RVO EP-Online energielabels). Without it the tool returns `not_configured`. ([request access](https://www.ep-online.nl/)) |
 | `NS_API_KEY` | — | Required for `ns_reisinformatie` (NS Reisinformatie API). Subscribe to the **"Ns-App"** product (free external tier ~300 req/5 min) — NOT the deprecated "Public-Travel-Information" product. Without it the tool returns `not_configured`. ([get a free key](https://apiportal.ns.nl/)) |
-| `DNB_API_KEY` | — | Required for `dnb_statistics_search` (DNB Statistics API, gateway `api.dnb.nl`). Subscribe to the free **"Public"** product on the portal and generate the key (self-service). Without it the tool returns `not_configured`. ([get a free key](https://api.portal.dnb.nl)) |
+| `DNB_API_KEY` | — | Required for `dnb_statistics_search` (DNB Statistics API, gateway `api.dnb.nl`). Subscribe to the free **"Public"** product on the portal and generate the key (self-service). Without it the tool returns `not_configured` for data; its catalogue search (no `dataset`) works without a key. ([get a free key](https://api.portal.dnb.nl)) |
 | `OPENALEX_API_KEY` | — | Optional, for `literatuur_zoeken` / `literatuur_document_get` (OpenAlex). Without it OpenAlex works with a smaller daily budget. The key never appears in tool output. ([free key](https://openalex.org/settings/api)) |
 | `CORE_API_KEY` | — | Optional, for `literatuur_zoeken` with `bron: "core"` and the CORE fallback of `literatuur_document_get` (repository full texts). Without it CORE gives no full text and a tight limit. ([free key](https://core.ac.uk/services/api)) |
 | `OPENAIRE_CLIENT_ID` / `OPENAIRE_CLIENT_SECRET` | — | Optional, for `literatuur_zoeken` with `bron: "openaire"`: a registered service at [develop.openaire.eu](https://develop.openaire.eu/apis) (7200 instead of 60 requests per hour). `OPENAIRE_REFRESH_TOKEN` (personal, valid one month) works too. |
@@ -386,6 +388,70 @@ NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://proxy.internal:3128 npm run start
 
 Node ≥ 22 prints an "experimental" warning for this flag; it works. Symptom to recognise: some sources work and others do not, with no pattern in the code — that is an egress problem, not a connector problem.
 
+## Command line client (nlgov)
+
+`nlgov` is a separate command-line client that ships in the same package as the server. It is **not part of the MCP server**: the server works exactly the same without it, and MCP clients such as Claude, ChatGPT or Copilot Studio do not use it. It is for people and AI agents that work in a terminal and want the same tools without setting up an MCP client.
+
+Under the hood it is a thin MCP client and holds no tool logic of its own. By default it starts the server inside its own process (no server to run, no port) with your own keys from the environment or `./.env`; with `--url` or a profile it talks to a running NL-GOV-MCP over Streamable HTTP, such as a hosted endpoint.
+
+It runs on **macOS, Windows and Linux** with Node.js 22 or later; CI tests it on all three.
+
+```bash
+npm i -g github:WAINUTAI/NL-GOV-MCP          # installs the nlgov command
+npx -p github:WAINUTAI/NL-GOV-MCP nlgov tools # or without installing
+npm run cli -- tools                          # from a clone
+```
+
+`nlgov` on its own, in a terminal, opens with a welcome screen (the NL-GOV-MCP building, "by WAINUT.ai", the version and where the tools run); piped, or with `--help`, it prints the plain help. Colours follow `NO_COLOR` and `FORCE_COLOR`.
+
+| Command | What it does |
+|---------|--------------|
+| `nlgov ask <question...> [--top N] [--dry-run] [--format json\|csv\|markdown_table]` | Runs `nl_gov_ask`, which picks the source |
+| `nlgov tools [filter]` | One line per tool: name and first sentence; the filter matches name or description |
+| `nlgov help [<tool>\|<command>]` | A tool's description, parameters (flag, type, required, default, allowed values) and an example call |
+| `nlgov call <tool> [--<param> <value> ...] [--args <json> \| --args -]` | Calls any tool; flags map to its parameters (`--dry-run` for `dryRun`, `--reference-now` for `reference_now`) |
+| `nlgov status` | Target, auth mode, server version, tool count; locally also the names (never values) of the key variables that are set |
+| `nlgov login` / `nlgov logout [--profile <name>]` | Browser sign-in (OAuth with PKCE and a loopback redirect) for a profile, or delete the stored sign-in |
+| `nlgov profile list \| add <name> --url <url> [--auth oauth\|key\|none] [--key-env VAR] \| remove <name>` | Saved remote servers |
+
+```bash
+nlgov ask "inwoners Utrecht"
+nlgov tools rechtspraak
+nlgov help cbs_tables_search
+nlgov call nl_gov_ask --question "inwoners Utrecht" --dry-run
+nlgov call cbs_observations --args '{"tableId":"03759ned","top":5}'
+nlgov --url https://mcp.example.org/api/mcp tools    # a remote server
+```
+
+Global options: `--url`, `--profile`, `--key` (can end up in shell history; prefer `NLGOV_MCP_KEY`), `--dotenv <path>` (load this file instead of `./.env`), `--timeout <seconds>` (per request, default 120), `--json`, `--quiet`, `--verbose`, `--version`, `--help`. After `call <tool>` every flag is a tool parameter except `--json`, `--quiet`, `--timeout` and `--help`, so put `--url`, `--profile` and `--key` before the tool name. Values are converted by the tool's schema: numbers, `--flag` / `--flag=false` / `--no-flag` for booleans, a repeated flag or a JSON array for arrays, JSON for objects; allowed values are checked before the call, and an unknown flag names the closest parameters. In Windows PowerShell 5.1 the inner double quotes of a JSON argument get lost; pipe the JSON instead (`'{"question":"huurrecht"}' | nlgov call nl_gov_ask --args -`) or escape them as `\"`.
+
+**Target**: the first match wins. Nothing goes remote unless one of the first four says so.
+
+| Order | Set by | Server | Auth |
+|-------|--------|--------|------|
+| 1 | `--url <url>` | that URL (`--url` with `--profile` is an error) | key from `--key` or `NLGOV_MCP_KEY` if set, else none |
+| 2 | `--profile <name>` | the profile's URL | the profile's: `oauth`, `key` (from `--key-env`, else `NLGOV_MCP_KEY`) or `none` |
+| 3 | `NLGOV_MCP_URL` | that URL | `NLGOV_MCP_KEY` if set |
+| 4 | `NLGOV_PROFILE` | the profile's URL | as 2 |
+| 5 | nothing set | local, in-process | your own source keys (`DSO_API_KEY`, ...) |
+
+`./.env` only supplies source keys for local mode: its `NLGOV_*` entries are ignored (with a note on stderr), so a `.env` in a cloned repo or an agent's workspace cannot send your keys to another server. Set them in the environment, or load a file you trust with `--dotenv <path>`.
+
+A key goes in the `x-api-key` header. A key or sign-in token is only sent over https, or over plain http to `127.0.0.1`, `localhost` or `[::1]`; otherwise nlgov refuses (exit 2), and it does not follow redirects while sending one. Keys and tokens are never printed, also not with `--verbose` or in errors. For an OAuth profile, `nlgov login` opens the browser and prints the sign-in URL too, for when no browser opens; other commands use the stored tokens, refresh them when they expire and never open a browser: when a new sign-in is needed they exit 3 with `run nlgov login --profile <name>`.
+
+| Variable | Description |
+|----------|-------------|
+| `NLGOV_MCP_URL` | Remote server when no `--url` or `--profile` is given |
+| `NLGOV_MCP_KEY` | Key for `--url` and `NLGOV_MCP_URL`, and for `key` profiles without `--key-env` |
+| `NLGOV_PROFILE` | Profile when nothing else names a target; also the default for `login` and `logout` |
+| `NLGOV_CONFIG_DIR` | Where `config.json` (profiles) and `auth/<profile>.json` (sign-ins) are kept. Default `%APPDATA%\nl-gov-mcp` on Windows, else `$XDG_CONFIG_HOME/nl-gov-mcp` or `~/.config/nl-gov-mcp`; files are written atomically with mode 0600 |
+
+**Output**: stdout carries only the result (the tool's own text, or with `--json` its structured content), so it can be piped. Commands that talk to a server print one provenance line on stderr, e.g. `source: local (nl-gov-mcp 0.1.0)` or `source: https://mcp.example.org/api/mcp (nl-gov-mcp 0.1.0, profile team, oauth)`; `--quiet` hides it.
+
+**Exit codes**: `0` ok, `1` the tool returned an error (its text on stderr), `2` usage error (unknown flag or tool, bad value, missing parameter, refused target), `3` connection, sign-in or server error (a 401 says which key or sign-in is needed, a 404 that the endpoint is not there or switched off, a network failure names the host).
+
+**For AI agents**: `nlgov tools <word>` → `nlgov help <tool>` → `nlgov call <tool> --param value` loads only the tools an agent needs into its context, instead of every tool schema at once. `--json` and the exit codes are stable to branch on.
+
 ## Source-specific details
 
 ### Tweede Kamer document retrieval
@@ -402,7 +468,7 @@ Node ≥ 22 prints an "experimental" warning for this flag; it works. Symptom to
 
 ### ORI council document text
 
-`ori_search` shows a short passage per record; `ori_document_get` reads the text of one document by the `data.index` and `data.id` of an `ori_search` record (or an `attachments[].id` in the same index). The text is ORI's own extraction, page by page (`--- pagina N ---`), as Markdown where ORI has it. `zoekterm` returns only the pages with the term (case and accents ignored), `pagina` (`3` or `"3-5"`) a page range, and `max_chars` (default 12,000, max 50,000) caps the text, with `next_pagina` to continue. Agenda items and meetings have no text of their own; their documents are in `attachment_ids`. A document ORI extracted no text from (a scan, audio) says so and links the file, which remains the source.
+ORI moved to the OpenBesluitvorming platform (`https://openraadsinformatie.nl/api/search` and `/api/entities/{id}`); the old Elasticsearch API at `api.openraadsinformatie.nl/v1/elastic` is gone. `ori_search` shows a short passage per record; every word must occur and "quotes" make a phrase (OR, NOT, -term and prefix* are taken out and reported). `ori_document_get` reads one record by the `entity_id` from an `ori_search` record (`data.id`). A document returns ORI's own extraction as Markdown, one text without page numbers; `zoekterm` returns only the passages with the term (case and accents ignored), and `max_chars` (default 12,000, max 50,000) caps the text, with `next_offset` to continue (`offset`). `pagina` is no longer applied and says so. A meeting returns its agenda with the documents per item and its motions; a motion its outcome and the votes per party. A document ORI extracted no text from (a scan) says so and links the file, which remains the source.
 
 ### Rechtspraak details
 
@@ -506,6 +572,7 @@ See:
 - `docs/SOURCES.md` — endpoint details per connector
 - `docs/TOOLS.md` — catalog of the upstream tools with behavior notes; the fork's own tools are described in `docs/FORK.md`
 - `docs/BACKLOG-SOURCES.md` — planned integrations and sources checked but not built
+- [Command line client (nlgov)](#command-line-client-nlgov) — the separate `nlgov` command for terminals and AI agents
 
 ## Contributing
 
