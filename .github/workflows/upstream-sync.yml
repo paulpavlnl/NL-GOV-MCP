@@ -210,3 +210,14 @@ jobs:
             { echo "## $title"; echo; cat /tmp/body.md; } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=$title::Upstream-commits botsen met de fork; zie de samenvatting van deze run (Issues staan uit in deze repo)."
           fi
+
+      # FORK: elke andere mislukking van deze run (fetch, push, PR, een stap die crasht) komt ook in de
+      # Workflowy-Inbox, niet alleen in GitHub's e-mail. Een ongeldig workflowbestand vangt de CI-stap
+      # "Workflowbestanden geldig" af, want dan draait deze run helemaal niet.
+      - name: Warn in Workflowy when this run itself fails
+        if: failure()
+        env:
+          WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+        run: |
+          node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: upstream-sync zelf mislukt" "Opdracht voor Claude: de dagelijkse upstream-sync van NL-GOV-MCP liep vast; zoek in de run welke stap faalde en herstel hem.
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true

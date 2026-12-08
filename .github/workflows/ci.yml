@@ -16,6 +16,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  workflows:
+    # FORK (docs/FORK.md): een ongeldig workflowbestand draait niet en meldt niets (upstream-sync lag zo
+    # van 18-11 tot 08-12-2026 stil). Deze stap laat de PR dan meteen rood worden.
+    name: Workflowbestanden geldig
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: YAML van .github/workflows lezen
+        run: |
+          python3 -c '
+          import glob, sys, yaml
+          fout = 0
+          for f in sorted(glob.glob(".github/workflows/*.y*ml")):
+              try:
+                  d = yaml.safe_load(open(f))
+                  assert isinstance(d, dict) and "jobs" in d, "geen jobs"
+                  print("ok", f)
+              except Exception as e:
+                  fout = 1
+                  print("::error file=%s::ongeldig workflowbestand: %s" % (f, e))
+          sys.exit(fout)
+          '
+
   build-and-test:
     name: Type-check, build & unit tests
     runs-on: ubuntu-latest
