@@ -109,8 +109,7 @@ jobs:
           grep -q 'LIDO_VERZOEK' src/sources/lido.ts || missing="$missing src/sources/lido.ts(LIDO_VERZOEK)"
           grep -q 'lidoGetText' src/sources/lido.ts || missing="$missing src/sources/lido.ts(lidoGetText)"
           grep -q 'options.dispatcher' src/utils/http.ts || missing="$missing src/utils/http.ts(dispatcher)"
-          node scripts/fork-check.mjs origin/main > /tmp/fork-check.txt 2>&1 || missing="$missing $(grep '^- ' /tmp/fork-check.txt | head -n 15 | tr '
-' ' ')"
+          node scripts/fork-check.mjs origin/main > /tmp/fork-check.txt 2>&1 || missing="$missing $(grep '^- ' /tmp/fork-check.txt | head -n 15 | tr '\n' ' ')"
           cat /tmp/fork-check.txt
           for f in data/fork-tools.json tests/fork-integriteit.test.ts src/fork/hallucinatie.ts src/fork/foutlog.ts data/bekende-valkuilen.json src/fork/eu-tekst.ts src/fork/eu-bron.ts src/fork/eu-tools.ts src/fork/lido-artikel.ts src/fork/lido-relaties.ts src/fork/rechtspraak-open-data.ts src/fork/lido-robuust.ts src/fork/bron-fouten.ts src/fork/bron-gezondheid.ts src/fork/ip-herkansing.ts; do [ -f "$f" ] || missing="$missing $f"; done
           echo "missing=$missing" >> "$GITHUB_OUTPUT"
