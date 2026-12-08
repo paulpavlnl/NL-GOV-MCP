@@ -85,6 +85,20 @@ A single tool call flows through these steps:
 | `src/types.ts` | Shared TypeScript interfaces: `MCPRecord`, `Provenance`, `MCPToolResponse`, `MCPErrorResponse`, `AppConfig`. |
 | `src/config.ts` | Loads `config/default.json`, merges env var overrides. |
 
+### Command line client (`src/cli/`)
+
+`nlgov` is a separate client in the same package, not part of the server: the server never imports `src/cli/`, and nothing in it changes how the server behaves. It is an MCP `Client` over either an `InMemoryTransport` to `createServer()` (local, the default) or a `StreamableHTTPClientTransport` to a running server (`--url`, a profile, `NLGOV_MCP_URL` or `NLGOV_PROFILE`). The README section "Command line client (nlgov)" describes its use.
+
+| File | Role |
+|------|------|
+| `src/cli/index.ts` | Entry point of the `nlgov` bin: runs `run()`, waits for stdout and stderr to drain, exits with its code. |
+| `src/cli/run.ts` | The commands (`ask`, `tools`, `help`, `call`, `status`, `login`, `logout`, `profile`), `.env` loading (`./.env` never sets `NLGOV_*`) and the welcome screen for `nlgov` alone in a terminal. |
+| `src/cli/target.ts` | Picks the server (first match wins, local unless configured otherwise), the transport-security rule (credentials only over https or loopback http) and the `source:` provenance line. |
+| `src/cli/connect.ts` | Connects locally or remotely, sends a key as `x-api-key`, refuses redirects while sending a credential, and turns failures into exit code 3 with the next step. |
+| `src/cli/oauth.ts` | `OAuthClientProvider` for the SDK and `nlgov login`: dynamic client registration, PKCE, a one-shot callback server on 127.0.0.1, token refresh and rotation. |
+| `src/cli/store.ts` | Profiles and sign-ins in the per-user config dir (`NLGOV_CONFIG_DIR`), written atomically with mode 0600. |
+| `src/cli/schema-args.ts`, `args.ts`, `help.ts`, `output.ts`, `banner.ts`, `errors.ts` | Flags to tool arguments by the tool's JSON Schema, global options, help texts, output, the welcome screen and exit codes. |
+
 ### Sources (54 connectors)
 
 Each source is a class with one or more async methods. All methods return a normalized shape:
@@ -116,7 +130,7 @@ The tool handler in `tools.ts` maps `items` to `MCPRecord[]` and wraps provenanc
 | `api-register.ts` | REST (key required) | `api_register` |
 | `knmi.ts` | REST (key required) | `knmi` |
 | `pdok.ts` | REST (PDOK Locatieserver) | `pdok_bag` |
-| `ori.ts` | Elasticsearch (`_search`, and `_doc` for one document's text) | `ori`, `ori_pages` |
+| `ori.ts` | REST/JSON (OpenBesluitvorming: `/api/search`, `/api/entities/{id}`, `/api/sources`) | `ori` |
 | `ndw.ts` | SPARQL | `ndw` |
 | `luchtmeetnet.ts` | REST | `luchtmeetnet` |
 | `rdw.ts` | CKAN | `rdw` |
@@ -164,7 +178,7 @@ The tool handler in `tools.ts` maps `items` to `MCPRecord[]` and wraps provenanc
 
 | File | Purpose |
 |------|---------|
-| `http.ts` | `getJson()`, `getText()`, `postJson()`, `getBinary()` — all HTTP goes through here. Adds timeout (10s default), retry with exponential backoff (2 retries default), cache lookup, circuit breaker check, concurrency slot acquisition, and on request a crawl delay per connector (`crawlDelayMs`: the least time between two network requests, as a site's robots.txt asks; used for nwo.nl and zonmw.nl). Throws typed `SourceRequestError`. |
+| `http.ts` | `getJson()`, `getText()`, `postJson()`, `getBinary()` — all HTTP goes through here. Adds timeout (10s default), retry with exponential backoff (2 retries default), cache lookup, circuit breaker check, concurrency slot acquisition, and on request a crawl delay per connector (`crawlDelayMs`: the least time between two network requests, as a site's robots.txt asks; used for nwo.nl and zonmw.nl), and on request extra CA certificates for a host that sends an incomplete chain (`extraCa`: once fetch refuses the chain, that origin goes over `node:https` with Node's CA list plus the missing intermediate; used for verkiezingsuitslagen.nl). Throws typed `SourceRequestError`. |
 | `connector-runtime.ts` | Per-connector state machine: health counters, circuit breaker (3 failures → open, 5 min cooldown, probe-on-recovery), concurrency limiter (max 3 in-flight, queue with 30s timeout), HTTP response cache (TTL by source category, max 1000 entries, LRU eviction). |
 | `response.ts` | Factory functions: `successResponse()`, `errorResponse()`, `mapSourceError()` (translates `SourceRequestError` → typed MCP error), `toMcpToolPayload()` (wraps result for MCP transport). |
 | `tool-runner.ts` | `buildFormattedResponse()` — the standard post-processing pipeline: pagination → cross-reference enrichment of the returned page → output formatting → wrap as success response. Also `dryRunPayload()` and `singleConnectorVerbose()`. |

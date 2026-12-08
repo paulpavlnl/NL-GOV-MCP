@@ -66,7 +66,7 @@ export function sourceOfUrl(raw: string): string {
   if (host === "www.scp.nl") return "scp";
   if (host === "repository.wodc.nl") return "wodc";
   if (host === "publications.europa.eu" || host === "eur-lex.europa.eu") return "eu_cellar";
-  if (host === "api.openraadsinformatie.nl") return "ori";
+  if (host === "openraadsinformatie.nl") return "ori";
   if (host === "algoritmes.overheid.nl") return "algoritmeregister";
   // The subsidy route's funders: the EU portal's search API, RVO (open data and its pages), NWO (and its units) and ZonMw.
   if (host === "api.tech.ec.europa.eu") return "eu_funding";
@@ -82,6 +82,7 @@ export function sourceOfUrl(raw: string): string {
   if (host.endsWith("omgevingswet.overheid.nl")) return "dso_omgevingsdocumenten";
   // Gehoord.de: transcripts of live and today's debates and the Eerste Kamer (with GEHOORD_KEY).
   if (host === "gehoord.de") return "gehoord";
+  if (host === "api.dnb.nl") return "dnb";
   if (host === "data.overheid.nl") return "data_overheid";
   return host;
 }
@@ -187,11 +188,13 @@ export function createAskHarness(): AskHarness {
         // An error answer is { error, message } instead of a summary with records.
         const error = typeof body.error === "string" ? `${body.error}: ${String(body.message ?? "")}` : undefined;
         const firstSources = [...new Set(requests.filter((r) => r.wave === 0).map((r) => r.source))];
-        // The KNMI and API-register routes answer without a request when their key is missing.
+        // The KNMI and API-register routes answer without a request when their key is missing,
+        // and the DNB route with the datasets of its catalogue.
         if (!requests.length && error) {
           if (/KNMI_API_KEY/.test(error)) firstSources.push("knmi");
           else if (/OVERHEID_API_KEY/.test(error)) firstSources.push("api");
         }
+        if (!requests.length && !error && typeof body.summary === "string" && body.summary.startsWith("Router: DNB-statistieken")) firstSources.push("dnb");
         return { requests, firstSources, summary: typeof body.summary === "string" ? body.summary : undefined, error, body };
       } finally {
         globalThis.fetch = realFetch;
