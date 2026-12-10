@@ -60,6 +60,13 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
           git log --no-merges --format='- %s (%h, %as)' HEAD..upstream/main > /tmp/commits.md
           echo "Nieuwe upstream-commits: $count"
+          # FORK: GITHUB_TOKEN mag geen commits pushen die workflowbestanden wijzigen (ook niet naar een tak).
+          # Wijzigt upstream iets onder .github/workflows, dan geen push maar een Workflowy-opdracht om het
+          # met de hand (via een Claude-PR) samen te voegen; zo faalt de run niet en komt er geen faalmail.
+          wf=$(git diff --name-only "$(git merge-base HEAD upstream/main)" upstream/main -- .github/workflows | tr '\n' ' ')
+          echo "workflows=$wf" >> "$GITHUB_OUTPUT"
+          [ -n "$wf" ] && echo "Upstream wijzigt workflowbestanden: $wf"
+          true
 
       - name: Merge upstream into ${{ env.BRANCH }}
         id: merge
@@ -116,7 +123,7 @@ jobs:
 
       - name: Merge into main when everything passes
         id: auto
-        if: steps.merge.outputs.conflict == 'false' && steps.test.outcome == 'success' && steps.fork.outputs.missing == ''
+        if: steps.merge.outputs.conflict == 'false' && steps.test.outcome == 'success' && steps.fork.outputs.missing == '' && steps.fetch.outputs.workflows == ''
         env:
           COUNT: ${{ steps.fetch.outputs.count }}
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
@@ -133,9 +140,11 @@ jobs:
           CONFLICT: ${{ steps.merge.outputs.conflict }}
           TEST_OUTCOME: ${{ steps.test.outcome }}
           FORK_MISSING: ${{ steps.fork.outputs.missing }}
+          WORKFLOWS: ${{ steps.fetch.outputs.workflows }}
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
         run: |
           if [ "$CONFLICT" = "true" ]; then wat="merge-conflict in: $(tr '\n' ' ' < /tmp/conflicts.txt)";
+          elif [ -n "$WORKFLOWS" ]; then wat="upstream wijzigt workflowbestanden ($WORKFLOWS), dat mag de sync niet pushen: met de hand samenvoegen via een PR";
           elif [ "$TEST_OUTCOME" != "success" ]; then wat="type-check, build of tests mislukt";
           else wat="fork-koppelingen ontbreken na de merge:$FORK_MISSING"; fi
           node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: $COUNT upstream-update(s) van WAINUTAI niet automatisch samengevoegd ($wat)" "Opdracht voor Claude: herstel de upstream-sync van NL-GOV-MCP (paulpavlnl/NL-GOV-MCP, branch upstream-sync, docs/FORK.md).
@@ -147,7 +156,7 @@ jobs:
           $(cat /tmp/commits.md)" || true
 
       - name: Push branch and open or update pull request
-        if: steps.merge.outputs.conflict == 'false' && steps.auto.outputs.merged != 'true'
+        if: steps.merge.outputs.conflict == 'false' && steps.auto.outputs.merged != 'true' && steps.fetch.outputs.workflows == ''
         env:
           GH_TOKEN: ${{ github.token }}
           TEST_OUTCOME: ${{ steps.test.outcome }}
