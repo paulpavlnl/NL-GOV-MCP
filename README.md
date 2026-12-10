@@ -6,7 +6,7 @@ Dutch public-sector data is scattered across many sources that do not natively w
 
 `NL-GOV-MCP` connects what the Dutch government has not connected itself: **one interface, many sources, one question, one answer — with provenance**.
 
-It is an open-source [Model Context Protocol](https://modelcontextprotocol.io/) server that lets AI assistants search, combine, and return data from Dutch public-sector sources. Built by [WAINUT](https://wainut.ai), a one-stop AI shop in the Netherlands (AI Recruitment, AI Consulting & Implementation, AI & Data Training).
+It is an open-source [Model Context Protocol](https://modelcontextprotocol.io/) server that lets AI assistants search, combine, and return data from Dutch public-sector sources. Built by [WAINUT](https://www.wainut.ai), a Dutch AI company from Capelle aan den IJssel for AI training, AI consulting and AI talent, and maker of the Dutch language model Walnoot 8B.
 
 ## What can you do with this?
 
@@ -394,15 +394,17 @@ Node ≥ 22 prints an "experimental" warning for this flag; it works. Symptom to
 
 Under the hood it is a thin MCP client and holds no tool logic of its own. By default it starts the server inside its own process (no server to run, no port) with your own keys from the environment or `./.env`; with `--url` or a profile it talks to a running NL-GOV-MCP over Streamable HTTP, such as a hosted endpoint.
 
-It runs on **macOS, Windows and Linux** with Node.js 22 or later; CI tests it on all three.
+It runs on **macOS, Windows and Linux** with Node.js 22 or later; CI tests it on Linux and Windows, macOS is tested by hand.
 
 ```bash
-npm i -g github:WAINUTAI/NL-GOV-MCP          # installs the nlgov command
-npx -p github:WAINUTAI/NL-GOV-MCP nlgov tools # or without installing
-npm run cli -- tools                          # from a clone
+npm i -g nl-gov-mcp             # installs the nlgov command; run it again to update
+npx -p nl-gov-mcp nlgov tools   # or without installing
+npm run cli -- tools            # from a clone
 ```
 
-`nlgov` on its own, in a terminal, opens with a welcome screen (the NL-GOV-MCP building, "by WAINUT.ai", the version and where the tools run); piped, or with `--help`, it prints the plain help. Colours follow `NO_COLOR` and `FORCE_COLOR`.
+On Windows, an `EPERM` error from `npm i -g` means npm's global folder is under `C:\Program Files`, which needs administrator rights. Either run that one command in a terminal opened as administrator, or point npm at a folder of your own once with `npm config set prefix "%APPDATA%\npm"` (that folder is on the PATH by default).
+
+`nlgov` on its own, in a terminal, opens with a welcome screen: the NL-GOV-MCP building on its app-icon tile, "by WAINUT.ai", the version and where the tools run. In an interactive terminal it plays once, in under a second (the building rises from its base, the blue dot lights, the lines appear); not in CI, not under a coding agent (Claude Code, Codex and the like) and not with `NLGOV_NO_ANIMATION=1`. Piped, or with `--help`, it prints the plain help. Colours follow `NO_COLOR` and `FORCE_COLOR`; without colour the building is drawn in text, and a terminal narrower than 79 columns gets the text without it.
 
 | Command | What it does |
 |---------|--------------|
@@ -444,6 +446,7 @@ A key goes in the `x-api-key` header. A key or sign-in token is only sent over h
 | `NLGOV_MCP_URL` | Remote server when no `--url` or `--profile` is given |
 | `NLGOV_MCP_KEY` | Key for `--url` and `NLGOV_MCP_URL`, and for `key` profiles without `--key-env` |
 | `NLGOV_PROFILE` | Profile when nothing else names a target; also the default for `login` and `logout` |
+| `NLGOV_NO_ANIMATION` | `1` shows the welcome screen without its animation |
 | `NLGOV_CONFIG_DIR` | Where `config.json` (profiles) and `auth/<profile>.json` (sign-ins) are kept. Default `%APPDATA%\nl-gov-mcp` on Windows, else `$XDG_CONFIG_HOME/nl-gov-mcp` or `~/.config/nl-gov-mcp`; files are written atomically with mode 0600 |
 
 **Output**: stdout carries only the result (the tool's own text, or with `--json` its structured content), so it can be piped. Commands that talk to a server print one provenance line on stderr, e.g. `source: local (nl-gov-mcp 0.1.0)` or `source: https://mcp.example.org/api/mcp (nl-gov-mcp 0.1.0, profile team, oauth)`; `--quiet` hides it.
@@ -588,6 +591,10 @@ This project is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](N
 
 ---
 
-**About WAINUT** — WAINUT is your one-stop AI shop in the Netherlands. We help organizations adopt AI and build an AI-enabled workforce — from recruiting the right talent, to implementing the right tools, to training teams that actually use them.
+<a href="https://glama.ai/mcp/servers/WAINUTAI/NL-GOV-MCP">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/WAINUTAI/NL-GOV-MCP/badge" alt="NL-GOV-MCP MCP server on Glama" />
+</a>
 
-Exploring AI for your organization? → [wainut.ai](https://wainut.ai) — Unleash Your Potential.
+**About WAINUT.** WAINUT B.V. is a Dutch AI company from Capelle aan den IJssel, near Rotterdam. We help organizations in the Netherlands adopt AI and use it every day, with AI training, AI consulting and AI talent from one team. We also build open tools: NL-GOV-MCP and the Dutch language model [Walnoot 8B](https://www.wainut.ai/walnoot).
+
+More about NL-GOV-MCP: [www.wainut.ai/nl-gov-mcp](https://www.wainut.ai/nl-gov-mcp)
