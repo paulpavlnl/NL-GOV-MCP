@@ -147,7 +147,7 @@ jobs:
           elif [ -n "$WORKFLOWS" ]; then wat="upstream wijzigt workflowbestanden ($WORKFLOWS), dat mag de sync niet pushen: met de hand samenvoegen via een PR";
           elif [ "$TEST_OUTCOME" != "success" ]; then wat="type-check, build of tests mislukt";
           else wat="fork-koppelingen ontbreken na de merge:$FORK_MISSING"; fi
-          node scripts/meld-workflowy.mjs "@Claude: ⚠️ NL-GOV-MCP: $COUNT upstream-update(s) van WAINUTAI niet automatisch samengevoegd ($wat)" "Opdracht voor Claude: herstel de upstream-sync van NL-GOV-MCP (paulpavlnl/NL-GOV-MCP, branch upstream-sync, docs/FORK.md).
+          node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: $COUNT upstream-update(s) van WAINUTAI niet automatisch samengevoegd ($wat)" "Notitie (geen Claude-taak, geen melding aan Paul; de dagronde of het project MCP op woonkamer pakt dit op): herstel de upstream-sync van NL-GOV-MCP (paulpavlnl/NL-GOV-MCP, branch upstream-sync, docs/FORK.md).
           Wat: $wat
           Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           $( [ -f /tmp/test.log ] && tail -n 30 /tmp/test.log )
@@ -228,6 +228,6 @@ jobs:
         env:
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
         run: |
-          node scripts/meld-workflowy.mjs "@Claude: ⚠️ NL-GOV-MCP: upstream-sync zelf mislukt" "Opdracht voor Claude: de dagelijkse upstream-sync van NL-GOV-MCP liep vast; zoek in de run welke stap faalde en herstel hem (branch+PR, zelf mergen).
+          node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: upstream-sync zelf mislukt" "Notitie (geen Claude-taak, geen melding aan Paul; de dagronde of het project MCP op woonkamer pakt dit op): de dagelijkse upstream-sync van NL-GOV-MCP liep vast; zoek in de run welke stap faalde en herstel hem (branch+PR, zelf mergen).
           Ruim daarna de GitHub-mail \"Run failed\" over deze run op uit paul@pavl.nl (Composio, account gmail_boxer-woof, naar prullenbak); Paul wil die mails niet zien.
           Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
