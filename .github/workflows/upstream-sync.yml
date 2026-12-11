@@ -32,6 +32,8 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # Een mislukking komt als bericht in de Workflowy-Inbox (stap hieronder), niet als GitHub-faalmail.
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -192,7 +194,7 @@ jobs:
           fi
 
       - name: Open or update issue on merge conflict
-        if: steps.merge.outputs.conflict == 'true'
+        if: false # geen GitHub-issue (mail); de Workflowy-Inbox meldt de botsing al
         env:
           GH_TOKEN: ${{ github.token }}
           COUNT: ${{ steps.fetch.outputs.count }}
