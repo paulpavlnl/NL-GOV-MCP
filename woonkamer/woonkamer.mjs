@@ -124,19 +124,13 @@ export function bijwerken(s) {
   if (git(dir, ["fetch", "--quiet", "origin", s.branch]) === null) return log(`${s.name}: GitHub niet bereikbaar`), true;
   const van = git(dir, ["rev-parse", "HEAD"]), naar = git(dir, ["rev-parse", "FETCH_HEAD"]);
   if (!van || !naar || van === naar) return true;
-  // Eigen commits op deze pc (bijv. e-Boekhouden, waarvan GitHub de repo van CodeMill is): niet wissen. Zit de
-  // upstream er al in, dan is er niets te doen; anders samenvoegen, en bij een conflict deze repo overslaan.
+  // Eigen commits op deze pc die niet op GitHub staan: nooit vanzelf samenvoegen. Upstream-wijzigingen komen alleen
+  // via een tak en PR in de eigen repo (eigen bestanden en tools beschermd, eigen tools getest), daarna pas hier.
   if (git(dir, ["merge-base", "--is-ancestor", naar, van]) !== null) return true;
   const eigen = Number(git(dir, ["rev-list", "--count", `${naar}..${van}`]) ?? 0);
   const gewijzigd = (git(dir, ["diff", "--name-only", van, naar]) ?? "").split("\n").filter(Boolean);
   if (eigen > 0) {
-    if (git(dir, ["-c", "user.name=woonkamer-update", "-c", "user.email=woonkamer@localhost", "merge", "--no-edit", "--quiet", naar]) === null) {
-      git(dir, ["merge", "--abort"]);
-      return log(`${s.name}: ${eigen} eigen commit(s) en nieuwe upstream-commits botsen; niet bijgewerkt (handmatig samenvoegen)`), false;
-    }
-    log(`${s.name}: upstream ${naar.slice(0, 7)} samengevoegd met ${eigen} eigen commit(s) (${gewijzigd.length} bestanden)`);
-    // Back-up van de eigen versie (remote "prive", bijv. paulpavlnl/e-boekhouden-mcp) bijhouden, als die er is.
-    if (git(dir, ["remote", "get-url", "prive"]) !== null && git(dir, ["push", "--quiet", "prive", `HEAD:${s.branch}`]) === null) log(`${s.name}: push naar prive mislukt`);
+    return log(`${s.name}: ${eigen} lokale commit(s) niet op GitHub; niet bijgewerkt (eerst pushen, upstream alleen via PR)`), false;
   } else {
     if (git(dir, ["reset", "--hard", "--quiet", naar]) === null) return log(`${s.name}: bijwerken mislukt`), false;
     log(`${s.name}: ${van.slice(0, 7)} -> ${naar.slice(0, 7)} (${gewijzigd.length} bestanden)`);
