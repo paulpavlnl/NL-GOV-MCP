@@ -79,3 +79,18 @@ geeft voor zijn route alleen alarm (de eigen waakhond herstart). Herstarten met 
 Code in `C:\mcp\repos\<naam>`, geheimen in `C:\mcp\secrets\<naam>.json`, en een item in
 `C:\mcp\secrets\services.local.json` in dezelfde vorm als `services.json`, zonder `repo` en `renderId`, met een
 vrije poort (3110 en hoger) en een `route`. Daarna `install.ps1` opnieuw draaien.
+
+## Beheertaak: herstarten zonder UAC (`beheer.mjs`)
+
+De geplande taak **MCP beheer** (SYSTEM, bij opstarten en elke minuut, `beheer-installeren.ps1`) voert beheerdersklussen
+uit die een gewone gebruiker (en dus een Claude-sessie) in een wachtrij zet. Geen vrije commando's, alleen:
+
+- `node woonkamer/beheer.mjs vraag herstart|start|stop <dienst>`: diensten `mcp-<naam>`, `WhatsAppBridge1`,
+  `WhatsAppBridge2`, `Tailscale`.
+- `node woonkamer/beheer.mjs vraag script <naam> [argumenten]`: alleen een script uit `woonkamer/beheer/` dat in git
+  staat en gelijk is aan `origin/main` (dus na PR en merge). Argumenten zonder shell-tekens. Zie `beheer/README.md`.
+
+`vraag` wacht op de uitkomst (meestal binnen 5 tot 30 s) en geeft die als JSON; exitcode 0 = gelukt. Wachtrij
+`C:\mcp\data\beheer\opdrachten`, uitkomsten `C:\mcp\data\beheer\uitkomst` (7 dagen), log `C:\mcp\logs\beheer.log`,
+laatste ronde in `C:\mcp\data\beheer\hartslag.txt`. Uit: bestand `C:\mcp\data\beheer\uit`. Een wijziging in
+`beheer.mjs` werkt vanaf de volgende minuut. Weghalen: `Unregister-ScheduledTask 'MCP beheer'` (als beheerder).
