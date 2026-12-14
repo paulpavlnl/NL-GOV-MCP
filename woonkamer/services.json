@@ -156,7 +156,7 @@
   {
     "name": "eboekhouden",
     "titel": "e-Boekhouden",
-    "repo": "https://github.com/CodeMill-Solutions/e-boekhouden-mcp",
+    "repo": "https://github.com/paulpavlnl/e-boekhouden-mcp",
     "branch": "main",
     "renderId": "srv-dasdrqm0tbcc73evu5pg",
     "port": 3107,
