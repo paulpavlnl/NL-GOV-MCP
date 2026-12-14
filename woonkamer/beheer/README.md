@@ -1,0 +1,9 @@
+﻿# Scripts voor de beheertaak
+
+Alleen scripts in deze map kan de beheertaak "MCP beheer" (SYSTEM) draaien, en alleen als ze
+ongewijzigd op `origin/main` staan: een nieuw script komt dus via een tak, PR en merge binnen.
+Naam: kleine letters, cijfers en streepjes, eindigend op `.ps1` of `.mjs`.
+
+Starten: `node woonkamer/beheer.mjs vraag script <naam> [argumenten]`. De uitvoer (max. 8.000
+tekens) komt in `C:\mcp\data\beheer\uitkomst\<id>.json`, leesbaar voor gewone gebruikers: laat
+een script dus nooit geheimen uit `C:\mcp\secrets` afdrukken.
