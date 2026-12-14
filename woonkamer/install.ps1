@@ -150,6 +150,10 @@ $wie = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -Ru
 Register-ScheduledTask -TaskName 'MCP woonkamer update' -Action $actie -Trigger $trigger -Settings $instel -Principal $wie -Force | Out-Null
 Write-Host '  Taak "MCP woonkamer update" staat elk uur.'
 
+Stap 'Beheertaak (herstarten en beheerscripts zonder UAC)'
+& (Join-Path $PSScriptRoot 'beheer-installeren.ps1')
+Write-Host '  Taak "MCP beheer" staat elke minuut.'
+
 Stap 'Controle'
 Start-Sleep -Seconds 20
 & $node $script status
