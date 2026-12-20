@@ -116,6 +116,6 @@ if (problemen.length) {
     titel: `⚠️ Nachtelijke MCP-update mislukt op ${computer}: ${problemen.join("; ").slice(0, 200)}`,
     notitie: [`Computer: ${computer}`, `Tijd: ${new Date().toLocaleString("nl-NL")}`, `Wat: ${problemen.join("; ")}`, "", "Opdracht voor Claude: herstel de nachtelijke MCP-update op deze computer (NL-GOV-MCP en verwijzingscontroleur in %USERPROFILE%\\mcp-lokaal).", `Logboek: ${logBestand}`, "", ...logboek.slice(-40)].join("\n"),
   });
-  log(r.ok ? "Gemeld in de Workflowy-Inbox." : `Melden in Workflowy mislukt: ${r.fout}`);
+  log(r.ok ? `Gemeld in de ${r.waar}-Inbox.${r.waarschuwing ? ` (LisTARDIS: ${r.waarschuwing})` : ""}` : `Melden mislukt: ${r.fout}`);
   process.exitCode = 1;
 } else log("Klaar: bijgewerkt en getest.");
