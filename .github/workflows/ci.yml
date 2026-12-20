@@ -59,6 +59,8 @@ jobs:
         shell: bash
         env:
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: CI mislukt ($GITHUB_JOB, $GITHUB_REF_NAME)" "Run $RUN_URL" || true
@@ -98,6 +100,8 @@ jobs:
         shell: bash
         env:
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: CI mislukt ($GITHUB_JOB, $GITHUB_REF_NAME)" "Run $RUN_URL" || true
@@ -154,6 +158,8 @@ jobs:
         shell: bash
         env:
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: CI mislukt ($GITHUB_JOB, $GITHUB_REF_NAME)" "Run $RUN_URL" || true

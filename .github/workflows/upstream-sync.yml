@@ -46,6 +46,8 @@ jobs:
       - name: Check that warnings can reach Workflowy
         env:
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
         run: |
           if [ -z "$WORKFLOWY_API_KEY" ]; then
             echo "::error::Geheim WORKFLOWY_API_KEY ontbreekt: zonder die sleutel komt een mislukte upstream-update niet in de Workflowy-Inbox. Zet hem onder Settings > Secrets and variables > Actions."
@@ -129,6 +131,8 @@ jobs:
         env:
           COUNT: ${{ steps.fetch.outputs.count }}
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
         run: |
           git push origin HEAD:main
           echo "merged=true" >> "$GITHUB_OUTPUT"
@@ -144,6 +148,8 @@ jobs:
           FORK_MISSING: ${{ steps.fork.outputs.missing }}
           WORKFLOWS: ${{ steps.fetch.outputs.workflows }}
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
         run: |
           if [ "$CONFLICT" = "true" ]; then wat="merge-conflict in: $(tr '\n' ' ' < /tmp/conflicts.txt)";
           elif [ -n "$WORKFLOWS" ]; then wat="upstream wijzigt workflowbestanden ($WORKFLOWS), dat mag de sync niet pushen: met de hand samenvoegen via een PR";
@@ -229,6 +235,8 @@ jobs:
         if: failure()
         env:
           WORKFLOWY_API_KEY: ${{ secrets.WORKFLOWY_API_KEY }}
+          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
+          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
         run: |
           node scripts/meld-workflowy.mjs "⚠️ NL-GOV-MCP: upstream-sync zelf mislukt" "Notitie (geen Claude-taak, geen melding aan Paul; de dagronde of het project MCP op woonkamer pakt dit op): de dagelijkse upstream-sync van NL-GOV-MCP liep vast; zoek in de run welke stap faalde en herstel hem (branch+PR, zelf mergen).
           Ruim daarna de GitHub-mail \"Run failed\" over deze run op uit paul@pavl.nl (Composio, account gmail_boxer-woof, naar prullenbak); Paul wil die mails niet zien.
