@@ -11,7 +11,7 @@
  *  4. Rooktest: elke server start via stdio en geeft zijn tools.
  *  5. Claude weer starten als hij open was (via de app-ID, anders het pad), en controleren dat hij binnen een
  *     minuut echt draait; anders een tweede poging op de andere manier, en lukt dat niet: een melding.
- *  6. Mislukt er iets: een taak in de Workflowy-Inbox met de computer, wat er misging en het logboek, zodat de
+ *  6. Mislukt er iets: een taak in de LisTARDIS-Inbox met de computer, wat er misging en het logboek, zodat de
  *     dagronde het meldt en Claude het kan herstellen. Logboek: %USERPROFILE%\mcp-lokaal\nachtelijke-update.log.
  *
  *   node scripts/nachtelijke-update.mjs [--droog]   (--droog: niets sluiten of starten; voor tests)
@@ -21,7 +21,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import os from "node:os";
 import { join } from "node:path";
 import { heeftUpdate, logboek, repos, rookTest, update } from "./update-local.mjs";
-import { meldWorkflowy } from "./meld-workflowy.mjs";
+import { meldListardis } from "./meld-listardis.mjs";
 
 const droog = process.argv.includes("--droog");
 const win = process.platform === "win32";
@@ -112,10 +112,10 @@ try {
 for (const l of logboek) log(`  ${l.trim()}`);
 if (problemen.length) {
   log(`MISLUKT: ${problemen.join("; ")}`);
-  const r = await meldWorkflowy({
+  const r = await meldListardis({
     titel: `⚠️ Nachtelijke MCP-update mislukt op ${computer}: ${problemen.join("; ").slice(0, 200)}`,
     notitie: [`Computer: ${computer}`, `Tijd: ${new Date().toLocaleString("nl-NL")}`, `Wat: ${problemen.join("; ")}`, "", "Opdracht voor Claude: herstel de nachtelijke MCP-update op deze computer (NL-GOV-MCP en verwijzingscontroleur in %USERPROFILE%\\mcp-lokaal).", `Logboek: ${logBestand}`, "", ...logboek.slice(-40)].join("\n"),
   });
-  log(r.ok ? `Gemeld in de ${r.waar}-Inbox.${r.waarschuwing ? ` (LisTARDIS: ${r.waarschuwing})` : ""}` : `Melden mislukt: ${r.fout}`);
+  log(r.ok ? "Gemeld in de LisTARDIS-Inbox." : `Melden mislukt: ${r.fout}`);
   process.exitCode = 1;
 } else log("Klaar: bijgewerkt en getest.");

@@ -211,7 +211,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   mkdirSync(join(ROOT, "secrets"), { recursive: true });
   if (opdracht === "run") run(kies[0] ?? (console.error("Onbekende server."), process.exit(2)));
   else if (opdracht === "setup") process.exitCode = kies.map(setup).every(Boolean) ? 0 : 1;
-  else if (opdracht === "update") process.exitCode = kies.map(bijwerken).every(Boolean) ? 0 : 1;
+  else if (opdracht === "update") {
+    process.exitCode = kies.map(bijwerken).every(Boolean) ? 0 : 1;
+    // Berichten uit de GitHub-workflows naar LisTARDIS; een fout hier raakt het bijwerken niet.
+    if (!namen.length) try { await (await import("./meldingen.mjs")).verwerk({ root: ROOT, log }); } catch (e) { log(`meldingen: ${e.message}`); }
+  }
   else if (opdracht === "status") await status();
   else if (opdracht === "render-env") await renderEnv();
   else console.log("Gebruik: node woonkamer.mjs run|setup|update|status|render-env [naam...]");

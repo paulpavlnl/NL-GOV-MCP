@@ -1,9 +1,12 @@
-// FORK: meldingen gaan eerst naar de LisTARDIS-Inbox, met Workflowy als terugval (20-12-2026).
+// FORK: meldingen gaan naar de LisTARDIS-Inbox; geen terugval op Workflowy (21-12-2026).
 import { describe, expect, it } from "vitest";
 // @ts-ignore -- .mjs-script zonder types
-import { leesRpc, meldListardis } from "../scripts/meld-listardis.mjs";
-// @ts-ignore -- .mjs-script zonder types
-import { meldWorkflowy } from "../scripts/meld-workflowy.mjs";
+import { leesRpc, meldListardis, zetInWachtrij } from "../scripts/meld-listardis.mjs";
+// @ts-ignore
+import { verwerk } from "../woonkamer/meldingen.mjs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const antwoord = (body: string, status = 200, sessie?: string) => ({
   ok: status < 400, status, text: async () => body, headers: { get: (h: string) => (h === "mcp-session-id" ? sessie ?? null : null) },
@@ -39,26 +42,42 @@ describe("meld-listardis (FORK)", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("meldWorkflowy valt terug op Workflowy als LisTARDIS faalt", async () => {
-    const urls: string[] = [];
-    const fetchFn = async (u: string) => {
+  it("probeert een tijdelijke fout opnieuw met dezelfde clientRequestId; geen terugval op Workflowy", async () => {
+    const urls: string[] = [], ids: string[] = [];
+    let n = 0;
+    const fetchFn = async (u: string, o: any) => {
       urls.push(u);
-      if (u.includes("listardis")) return antwoord("kapot", 502);
-      return antwoord('{"id":"wf1"}');
+      const b = JSON.parse(o.body);
+      if (b.method !== "tools/call") return antwoord('{"jsonrpc":"2.0","id":1,"result":{}}');
+      ids.push(b.params.arguments.clientRequestId);
+      return ++n === 1 ? antwoord("kapot", 504) : antwoord('{"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"id":"n2"}}}');
     };
-    const r = await meldWorkflowy({ titel: "x", sleutel: "k", listardis: inst, fetchFn });
-    expect(r).toMatchObject({ ok: true, id: "wf1", waar: "Workflowy" });
-    expect(r.waarschuwing).toMatch(/502/);
+    const r = await meldListardis({ titel: "x", instellingen: inst, fetchFn, wachtMs: 0 });
+    expect(r).toEqual({ ok: true, id: "n2" });
+    expect(new Set(ids).size).toBe(1);
+    expect(new Set(urls)).toEqual(new Set([inst.url]));
   });
 
-  it("meldWorkflowy gebruikt LisTARDIS als die werkt", async () => {
-    const fetchFn = async (u: string, o: any) => {
-      if (!u.includes("listardis")) throw new Error("Workflowy mag niet");
-      const b = JSON.parse(o.body);
-      if (b.method === "tools/call") return antwoord('{"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"id":"n2"}}}');
-      return antwoord('{"jsonrpc":"2.0","id":1,"result":{}}');
-    };
-    const r = await meldWorkflowy({ titel: "x", sleutel: "k", listardis: inst, fetchFn });
-    expect(r).toEqual({ ok: true, id: "n2", waar: "LisTARDIS" });
+  it("geweigerd token: één poging, fout zonder token", async () => {
+    let n = 0;
+    const r = await meldListardis({ titel: "x", instellingen: inst, wachtMs: 0, fetchFn: async () => { n++; return antwoord("nee", 401); } });
+    expect(n).toBe(1);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("geheim");
+  });
+
+  it("zonder LisTARDIS-gegevens: bericht op de tak meldingen, de pc zet het één keer in LisTARDIS", async () => {
+    let gestuurd: any;
+    const r = await zetInWachtrij({ titel: "t @Claude", notitie: "n", env: { GITHUB_TOKEN: "geheim", GITHUB_REPOSITORY: "a/b" } as any, fetchFn: (async (u: string, o: any) => { gestuurd = { u, b: JSON.parse(o.body) }; return antwoord("{}", 201); }) as any });
+    expect(r.ok).toBe(true);
+    expect(gestuurd.b.branch).toBe("meldingen");
+    expect(JSON.parse(Buffer.from(gestuurd.b.content, "base64").toString())).toMatchObject({ titel: "t @Claude", notitie: "n" });
+    const root = mkdtempSync(join(tmpdir(), "meld-"));
+    let n = 0;
+    const opts: any = { root, log: () => {}, inst, leesFn: (_: string, repo: string) => (repo === "NL-GOV-MCP" ? [{ sleutel: "x", titel: "t", notitie: "" }] : []), meldFn: async () => { n++; return n === 1 ? { ok: false, fout: "504" } : { ok: true, id: "i" }; } };
+    expect(await verwerk(opts)).toBe(false);
+    expect(await verwerk(opts)).toBe(true);
+    await verwerk(opts);
+    expect(n).toBe(2);
   });
 });
