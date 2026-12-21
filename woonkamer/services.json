@@ -176,6 +176,7 @@
     ],
     "env": {
       "PORT": "3107",
+      "PLAYWRIGHT_BROWSERS_PATH": "${ROOT}/data/ms-playwright",
       "PUBLIC_URL": "https://${HOST}:10000",
       "RENDER_EXTERNAL_URL": "https://${HOST}:10000",
       "RENDER_EXTERNAL_HOSTNAME": "${HOST}"
