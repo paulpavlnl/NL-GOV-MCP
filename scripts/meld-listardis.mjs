@@ -88,9 +88,31 @@ async function meldEenKeer({ titel, notitie = "", instellingen = listardisInstel
   finally { clearTimeout(t); }
 }
 
+/**
+ * Zonder LISTARDIS_* in een GitHub-workflow: de melding als bestand op de tak `meldingen` van deze repo (met GITHUB_TOKEN).
+ * De woonkamer-pc haalt die elk uur op en zet haar in de LisTARDIS-Inbox (NL-GOV-MCP, woonkamer/meldingen.mjs), dus
+ * staan er geen LisTARDIS-gegevens op GitHub. Geeft { ok, bestand?, fout? }; gooit nooit.
+ */
+export async function zetInWachtrij({ titel, notitie = "", env = process.env, fetchFn = fetch }) {
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo } = env;
+  if (!token || !repo) return { ok: false, fout: "geen GITHUB_TOKEN/GITHUB_REPOSITORY" };
+  const sleutel = createHash("sha256").update(`${titel}\n${notitie}`).digest("hex").slice(0, 24);
+  const bestand = `meldingen/${sleutel}.json`;
+  try {
+    const r = await fetchFn(`${env.GITHUB_API_URL || "https://api.github.com"}/repos/${repo}/contents/${bestand}`, {
+      method: "PUT", signal: AbortSignal.timeout(40_000),
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "meld-listardis" },
+      body: JSON.stringify({ message: `Melding ${sleutel}`, branch: "meldingen", content: Buffer.from(JSON.stringify({ titel, notitie, tijd: new Date().toISOString() }, null, 1)).toString("base64") }),
+    });
+    if (r.ok || r.status === 422) return { ok: true, bestand }; // 422: dezelfde melding stond er al
+    return { ok: false, fout: `GitHub HTTP ${r.status}: ${(await r.text()).slice(0, 200)}` };
+  } catch (e) { return { ok: false, fout: e instanceof Error ? e.message : String(e) }; }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [titel, notitie] = process.argv.slice(2);
-  const r = await meldListardis({ titel: titel ?? "Melding", notitie: notitie ?? "" });
-  console.log(r.ok ? `Gemeld in LisTARDIS (${r.id ?? "ok"}).` : `Melding mislukt: ${r.fout}`);
+  const [titel = "Melding", notitie = ""] = process.argv.slice(2);
+  const { url, token } = listardisInstellingen();
+  const r = url && token ? await meldListardis({ titel, notitie }) : await zetInWachtrij({ titel, notitie });
+  console.log(r.ok ? (r.bestand ? `Klaargezet voor de woonkamer-pc (${r.bestand}).` : `Gemeld in LisTARDIS (${r.id ?? "ok"})${r.waarschuwing ? `; ${r.waarschuwing}` : ""}.`) : `Melding mislukt: ${r.fout}`);
   process.exitCode = r.ok ? 0 : 1;
 }

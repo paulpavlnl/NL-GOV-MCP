@@ -1,7 +1,12 @@
 // FORK: meldingen gaan naar de LisTARDIS-Inbox; geen terugval op Workflowy (21-12-2026).
 import { describe, expect, it } from "vitest";
 // @ts-ignore -- .mjs-script zonder types
-import { leesRpc, meldListardis } from "../scripts/meld-listardis.mjs";
+import { leesRpc, meldListardis, zetInWachtrij } from "../scripts/meld-listardis.mjs";
+// @ts-ignore
+import { verwerk } from "../woonkamer/meldingen.mjs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const antwoord = (body: string, status = 200, sessie?: string) => ({
   ok: status < 400, status, text: async () => body, headers: { get: (h: string) => (h === "mcp-session-id" ? sessie ?? null : null) },
@@ -59,5 +64,20 @@ describe("meld-listardis (FORK)", () => {
     expect(n).toBe(1);
     expect(r.ok).toBe(false);
     expect(JSON.stringify(r)).not.toContain("geheim");
+  });
+
+  it("zonder LisTARDIS-gegevens: bericht op de tak meldingen, de pc zet het één keer in LisTARDIS", async () => {
+    let gestuurd: any;
+    const r = await zetInWachtrij({ titel: "t @Claude", notitie: "n", env: { GITHUB_TOKEN: "geheim", GITHUB_REPOSITORY: "a/b" } as any, fetchFn: (async (u: string, o: any) => { gestuurd = { u, b: JSON.parse(o.body) }; return antwoord("{}", 201); }) as any });
+    expect(r.ok).toBe(true);
+    expect(gestuurd.b.branch).toBe("meldingen");
+    expect(JSON.parse(Buffer.from(gestuurd.b.content, "base64").toString())).toMatchObject({ titel: "t @Claude", notitie: "n" });
+    const root = mkdtempSync(join(tmpdir(), "meld-"));
+    let n = 0;
+    const opts: any = { root, log: () => {}, inst, leesFn: (_: string, repo: string) => (repo === "NL-GOV-MCP" ? [{ sleutel: "x", titel: "t", notitie: "" }] : []), meldFn: async () => { n++; return n === 1 ? { ok: false, fout: "504" } : { ok: true, id: "i" }; } };
+    expect(await verwerk(opts)).toBe(false);
+    expect(await verwerk(opts)).toBe(true);
+    await verwerk(opts);
+    expect(n).toBe(2);
   });
 });

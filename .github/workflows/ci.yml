@@ -35,7 +35,7 @@ jobs:
     # van 18-11 tot 08-12-2026 stil). Deze stap laat de PR dan meteen rood worden.
     name: Workflowbestanden geldig
     runs-on: ubuntu-latest
-    # Falen meldt in de LisTARDIS-Inbox (laatste stap), niet als GitHub-faalmail.
+    # Falen meldt in de LisTARDIS-Inbox (job melden), niet als GitHub-faalmail.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -54,20 +54,11 @@ jobs:
                   print("::error file=%s::ongeldig workflowbestand: %s" % (f, e))
           sys.exit(fout)
           '
-      - name: Mislukking melden in LisTARDIS (geen faalmail)
-        if: failure()
-        shell: bash
-        env:
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: CI mislukt ($GITHUB_JOB, $GITHUB_REF_NAME)" "Run $RUN_URL" || true
 
   build-and-test:
     name: Type-check, build & unit tests
     runs-on: ubuntu-latest
-    # Falen meldt in de LisTARDIS-Inbox (laatste stap), niet als GitHub-faalmail.
+    # Falen meldt in de LisTARDIS-Inbox (job melden), niet als GitHub-faalmail.
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -94,15 +85,6 @@ jobs:
 
       - name: Unit tests (offline, mocked)
         run: npm test
-      - name: Mislukking melden in LisTARDIS (geen faalmail)
-        if: failure()
-        shell: bash
-        env:
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: CI mislukt ($GITHUB_JOB, $GITHUB_REF_NAME)" "Run $RUN_URL" || true
 
   cli:
     # The nlgov CLI runs on the machines of its users: check it on Linux and
@@ -110,7 +92,7 @@ jobs:
     # macOS is tested by hand on a Mac.
     name: CLI on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    # Falen meldt in de LisTARDIS-Inbox (laatste stap), niet als GitHub-faalmail.
+    # Falen meldt in de LisTARDIS-Inbox (job melden), niet als GitHub-faalmail.
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -151,12 +133,24 @@ jobs:
 # government APIs and is intentionally NOT run in CI: US-based runners can be
 # geo-blocked and several upstreams are intermittently unavailable, which would
 # keep the job perpetually red. Run it locally when validating connectors.
-      - name: Mislukking melden in LisTARDIS (geen faalmail)
-        if: failure()
-        shell: bash
-        env:
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
+
+  melden:
+    # FORK: mislukte stappen van de jobs hierboven als bericht op de tak `meldingen`; de woonkamer-pc zet ze in LisTARDIS.
+    name: Mislukking melden in LisTARDIS (geen faalmail)
+    needs: [workflows, build-and-test, cli]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: CI mislukt ($GITHUB_JOB, $GITHUB_REF_NAME)" "Run $RUN_URL" || true
+          fout=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | select(any(.steps[]?; .conclusion == "failure")) | .name] | join(", ")')
+          if [ -z "$fout" ]; then echo "Alles geslaagd."; exit 0; fi
+          node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: CI mislukt ($fout; $GITHUB_REF_NAME)" "Run $RUN_URL"

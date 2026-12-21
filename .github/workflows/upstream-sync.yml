@@ -9,7 +9,7 @@ name: Upstream sync (WAINUTAI)
 # restarts mcp-nlgov) and a note goes to the
 # LisTARDIS Inbox. When the merge conflicts, a test fails or a hook is missing, nothing reaches main: the
 # branch and a pull request (or, on a conflict, the run summary) say what is wrong, and a task goes to the
-# LisTARDIS Inbox so the daily round reports it and Claude can repair it. Secrets: LISTARDIS_MCP_URL, LISTARDIS_TOKEN.
+# LisTARDIS Inbox so the daily round reports it and Claude can repair it. Via branch meldingen, no secrets.
 
 on:
   schedule:
@@ -41,18 +41,9 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # Without this secret a failed merge would go unnoticed (issues are off in this fork). A missing
-      # key fails the run, so GitHub's own e-mail about a failed workflow is the signal.
+      # Zonder de tak `meldingen` (daar haalt de woonkamer-pc de berichten op) bleef een mislukking onopgemerkt.
       - name: Check that warnings can reach LisTARDIS
-        env:
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
-        run: |
-          if [ -z "$LISTARDIS_MCP_URL" ] || [ -z "$LISTARDIS_TOKEN" ]; then
-            echo "::error::Geheim LISTARDIS_MCP_URL of LISTARDIS_TOKEN ontbreekt: zonder die twee komt een mislukte upstream-update niet in de LisTARDIS-Inbox. Zet ze onder Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          echo "LISTARDIS_MCP_URL en LISTARDIS_TOKEN zijn ingesteld."
+        run: git ls-remote --exit-code origin refs/heads/meldingen
 
       - name: Fetch upstream
         id: fetch
@@ -129,8 +120,7 @@ jobs:
         if: steps.merge.outputs.conflict == 'false' && steps.test.outcome == 'success' && steps.fork.outputs.missing == '' && steps.fetch.outputs.workflows == ''
         env:
           COUNT: ${{ steps.fetch.outputs.count }}
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           git push origin HEAD:main
           echo "merged=true" >> "$GITHUB_OUTPUT"
@@ -145,8 +135,7 @@ jobs:
           TEST_OUTCOME: ${{ steps.test.outcome }}
           FORK_MISSING: ${{ steps.fork.outputs.missing }}
           WORKFLOWS: ${{ steps.fetch.outputs.workflows }}
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [ "$CONFLICT" = "true" ]; then wat="merge-conflict in: $(tr '\n' ' ' < /tmp/conflicts.txt)";
           elif [ -n "$WORKFLOWS" ]; then wat="upstream wijzigt workflowbestanden ($WORKFLOWS), dat mag de sync niet pushen: met de hand samenvoegen via een PR";
@@ -231,8 +220,7 @@ jobs:
       - name: Warn in LisTARDIS when this run itself fails
         if: failure()
         env:
-          LISTARDIS_MCP_URL: ${{ secrets.LISTARDIS_MCP_URL }}
-          LISTARDIS_TOKEN: ${{ secrets.LISTARDIS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: upstream-sync zelf mislukt" "Notitie (geen Claude-taak, geen melding aan Paul; de dagronde of het project MCP op woonkamer pakt dit op): de dagelijkse upstream-sync van NL-GOV-MCP liep vast; zoek in de run welke stap faalde en herstel hem (branch+PR, zelf mergen).
           Ruim daarna de GitHub-mail \"Run failed\" over deze run op uit paul@pavl.nl (Composio, account gmail_boxer-woof, naar prullenbak); Paul wil die mails niet zien.
