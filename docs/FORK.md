@@ -181,10 +181,10 @@ Fouten van het taalmodel bij het opzoeken van juridische bronnen opvangen en erv
 
 Tests: `tests/fork-hallucinatie.test.ts` (tien patronen als regressietest, offline).
 
-## Nachtelijke update en upstream-sync met meldingen in Workflowy
+## Nachtelijke update en upstream-sync met meldingen in LisTARDIS
 
-- `scripts/nachtelijke-update.mjs`: de geplande taak *MCP nachtelijke update* (door `update-lokaal.cmd` ingesteld, 03:30, ook later als de computer uit stond). Alleen als er iets bij te werken is: Claude sluiten, `update-local.mjs` (pull, install, build, terugdraaien bij een fout), rooktest per server (stdio: initialize en tools/list), Claude weer starten. Buiten 01:00-06:00 wordt een draaiende Claude nooit gesloten. Een fout wordt een taak in de Inbox met de computer en de oorzaak (`scripts/meld-workflowy.mjs`, `WORKFLOWY_API_KEY` uit `bronsleutels.env`). Sinds 20-12-2026 eerst in de LisTARDIS-Inbox (`scripts/meld-listardis.mjs`, `LISTARDIS_MCP_URL` en `LISTARDIS_TOKEN` uit de omgeving, `bronsleutels.env` of de repo-geheimen), met Workflowy als terugval; test `tests/fork-meld-listardis.test.ts`.
-- `.github/workflows/upstream-sync.yml`: dagelijks; slagen type-check, build, alle tests en de controle van de fork-koppelingen, dan gaat de merge automatisch naar `main` (melding in Workflowy). Anders niets op `main`, een pull request op `upstream-sync` (of de conflicten in de samenvatting van de run) en een taak in Workflowy. Secret `WORKFLOWY_API_KEY`.
+- `scripts/nachtelijke-update.mjs`: de geplande taak *MCP nachtelijke update* (door `update-lokaal.cmd` ingesteld, 03:30, ook later als de computer uit stond). Alleen als er iets bij te werken is: Claude sluiten, `update-local.mjs` (pull, install, build, terugdraaien bij een fout), rooktest per server (stdio: initialize en tools/list), Claude weer starten. Buiten 01:00-06:00 wordt een draaiende Claude nooit gesloten. Een fout wordt een taak in de Inbox met de computer en de oorzaak in LisTARDIS (`scripts/meld-listardis.mjs`, `LISTARDIS_MCP_URL` en `LISTARDIS_TOKEN` uit de omgeving, `bronsleutels.env` of de repo-geheimen; 3 pogingen; sinds 21-12-2026 geen terugval op Workflowy); test `tests/fork-meld-listardis.test.ts`.
+- `.github/workflows/upstream-sync.yml`: dagelijks; slagen type-check, build, alle tests en de controle van de fork-koppelingen, dan gaat de merge automatisch naar `main` (melding in LisTARDIS). Anders niets op `main`, een pull request op `upstream-sync` (of de conflicten in de samenvatting van de run) en een taak in LisTARDIS. Secrets `LISTARDIS_MCP_URL` en `LISTARDIS_TOKEN`.
 
 ## Gehoord.de zonder sleutel, via OAuth (`src/fork/gehoord-oauth.ts`, 12-11-2026)
 
@@ -222,7 +222,7 @@ Bron: de cao-databank van de directie Cao van het ministerie van SZW, `cao.minsz
 
 Aanleiding: WAINUTAI-commit 443765d gaf conflicten in zes bestanden. Bij het oplossen bleek dat een merge ook *zonder* conflict eigen code kan uitschakelen: upstream herschreef `fetchWithTimeout` (redirects zelf volgen) en gaf de `dispatcher`-optie niet meer door aan `fetch`, waardoor de IP-herkansing (`src/fork/ip-herkansing.ts`) stil niets meer deed. Eerdere syncs (95f52bf, 0ec3c84) lieten `src/fork/` en alle FORK-regels intact (nagekeken).
 
-Drie lagen, alle drie in de workflow *Upstream sync (WAINUTAI)*; pas als alles slaagt gaat de merge vanzelf naar main, anders een pull request en een melding in de Workflowy-Inbox:
+Drie lagen, alle drie in de workflow *Upstream sync (WAINUTAI)*; pas als alles slaagt gaat de merge vanzelf naar main, anders een pull request en een melding in de LisTARDIS-Inbox:
 
 1. `scripts/fork-check.mjs <basis>`: elke regel met `FORK` in `src/` en `tests/` van main staat na de merge nog in hetzelfde bestand, en elk bestand in `src/fork/`, `tests/fork*`, `data/` en `docs/FORK.md` bestaat nog. Een bewust aangepaste FORK-regel geeft dus altijd een pull request: zo kijkt er een mens naar. Lokaal na een handmatige merge: `node scripts/fork-check.mjs main` (vóór de commit; noem bewust aangepaste regels in de commit).
 2. `tests/fork-integriteit.test.ts`: `createServer` registreert elke tool uit `data/fork-tools.json`, en de `dispatcher`-optie bereikt `fetch`. **Nieuwe eigen tool: zet de naam in `data/fork-tools.json`.**

@@ -14,7 +14,7 @@
  * or dist is broken.
  *
  * FORK: also used by scripts/nachtelijke-update.mjs (the nightly run: close Claude, update, smoke test the
- * servers, start Claude again, report a failure in the Workflowy Inbox). Run by hand, this script also
+ * servers, start Claude again, report a failure in the LisTARDIS Inbox). Run by hand, this script also
  * registers that nightly task on Windows when it is not there yet.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -30,7 +30,7 @@ export const repos = [
     .map((root) => ({ name: "verwijzingscontrole", root, build: false, entry: join(root, "server.js"), args: ["--stdio"] })),
 ];
 
-/** Everything said during this run, for the nightly log and the Workflowy report. */
+/** Everything said during this run, for the nightly log and the LisTARDIS report. */
 export const logboek = [];
 const say = (m) => { console.log(m); logboek.push(m); };
 function git(root, args, timeout = 60_000) {
@@ -105,7 +105,7 @@ export function zorgVoorNachtelijkeTaak() {
     `$a = New-ScheduledTaskAction -Execute '${process.execPath}' -Argument '"${script}"'`,
     "$t = New-ScheduledTaskTrigger -Daily -At 3:30am",
     "$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 1)",
-    `Register-ScheduledTask -TaskName '${naam}' -Action $a -Trigger $t -Settings $s -Description 'Werkt NL-GOV-MCP en de verwijzingscontroleur bij en herstart Claude; meldt een fout in Workflowy.' -Force | Out-Null`,
+    `Register-ScheduledTask -TaskName '${naam}' -Action $a -Trigger $t -Settings $s -Description 'Werkt NL-GOV-MCP en de verwijzingscontroleur bij en herstart Claude; meldt een fout in LisTARDIS.' -Force | Out-Null`,
   ].join("; ");
   const r = spawnSync("powershell.exe", ["-NoProfile", "-Command", ps], { encoding: "utf8", windowsHide: true });
   say(r.status === 0 ? `\nNachtelijke taak '${naam}' ingesteld (elke nacht om 03:30).` : `\nNachtelijke taak instellen mislukt: ${(r.stderr || "").trim().slice(0, 300)}`);

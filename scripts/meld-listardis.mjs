@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
  * FORK: een melding in de LisTARDIS-Inbox via de MCP-endpoint van LisTARDIS (Streamable HTTP, JSON-RPC).
- * Vervangt de Workflowy-Inbox (Paul stapt 20-12-2026 over). Gebruikt door scripts/meld-workflowy.mjs:
- * staan LISTARDIS_MCP_URL en LISTARDIS_TOKEN er, dan gaat de melding eerst hierheen; lukt dat niet,
- * dan valt meld-workflowy terug op de Workflowy-Inbox. Geen afhankelijkheden.
+ * Enige meldroute sinds 21-12-2026 (geen terugval op Workflowy). Hoogstens 3 pogingen met dezelfde
+ * clientRequestId, dus nooit een dubbele taak. Geen afhankelijkheden.
  *
  * Instellingen: LISTARDIS_MCP_URL, LISTARDIS_TOKEN (omgeving, of bronsleutels.env in de privé-repo
  * naast deze map). Het token wordt nooit gelogd.
@@ -43,8 +42,19 @@ export function leesRpc(tekst) {
   return null;
 }
 
-/** Zet een melding (afvinkbaar) in de LisTARDIS-Inbox. Geeft { ok, id?, fout? }; gooit nooit. */
-export async function meldListardis({ titel, notitie = "", instellingen = listardisInstellingen(), fetchFn = fetch, timeoutMs = 20_000 }) {
+/** Zet een melding (afvinkbaar) in de LisTARDIS-Inbox; bij een tijdelijke fout (netwerk, 429, 5xx) opnieuw. Geeft { ok, id?, fout? }; gooit nooit. */
+export async function meldListardis({ pogingen = 3, wachtMs = 5_000, ...opdracht }) {
+  let r;
+  for (let i = 1; i <= pogingen; i++) {
+    r = await meldEenKeer(opdracht);
+    if (r.ok || !r.tijdelijk) break;
+    if (i < pogingen) await new Promise((klaar) => setTimeout(klaar, i * wachtMs));
+  }
+  const { tijdelijk, ...uit } = r;
+  return uit;
+}
+
+async function meldEenKeer({ titel, notitie = "", instellingen = listardisInstellingen(), fetchFn = fetch, timeoutMs = 40_000 }) {
   const { url, token } = instellingen ?? {};
   if (!url || !token) return { ok: false, fout: "geen LISTARDIS_MCP_URL/LISTARDIS_TOKEN" };
   const ctrl = new AbortController();
@@ -56,7 +66,7 @@ export async function meldListardis({ titel, notitie = "", instellingen = listar
     const r = await fetchFn(url, { method: "POST", signal: ctrl.signal, headers, body: JSON.stringify(body) });
     sessie = r.headers?.get?.("mcp-session-id") || sessie;
     const tekst = await r.text();
-    if (!r.ok) throw new Error(`LisTARDIS HTTP ${r.status}: ${tekst.slice(0, 200)}`);
+    if (!r.ok) throw Object.assign(new Error(`LisTARDIS HTTP ${r.status}: ${tekst.slice(0, 200)}`), { blijvend: r.status < 500 && r.status !== 429 });
     return tekst;
   };
   try {
@@ -74,7 +84,7 @@ export async function meldListardis({ titel, notitie = "", instellingen = listar
     let id;
     try { const c = j.result?.structuredContent ?? JSON.parse(j.result?.content?.[0]?.text ?? "{}"); id = c?.node?.id ?? c?.id ?? c?.nodeId; } catch { /* geen json */ }
     return { ok: true, id };
-  } catch (e) { return { ok: false, fout: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { ok: false, tijdelijk: !e?.blijvend, fout: e instanceof Error ? e.message : String(e) }; }
   finally { clearTimeout(t); }
 }
 
