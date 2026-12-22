@@ -12,6 +12,10 @@
  * 3. Alarm: duurt een storing (Funnel of een dienst) 15 minuten of langer, dan één melding via de
  *    projecttaak (C:\mcp\data\claude-taken\taak.json, zelfde route als het voorfilter Claude-taken),
  *    herhaald na 6 uur als hij er nog is. Na herstel een korte melding "opgelost".
+ * 4. WhatsApp: beide bridges moeten zelf melden dat ze met WhatsApp verbonden zijn (/api/health). Zo niet, dan
+ *    een eigen alarm (los van 3, zelfde termijnen) met de oorzaak. Geen herstart: de bridge verbindt zelf opnieuw,
+ *    en bij een geweigerde versie of een verbroken koppeling helpt herstarten niet.
+ *    Aanleiding: 21/22-12-2026 weigerde WhatsApp de oude clientversie (405) terwijl dienst en poort goed waren.
  *
  * Droog (niets herstarten, niets afvuren): --droog of WOONKAMER_BEWAKING_DROOG=1.
  * Uit: bestand C:\mcp\data\bewaking\uit (dan alleen meten en loggen).
@@ -55,6 +59,12 @@ export const ROUTES = {
   "/alimentatie": ["/healthz", null], // geplande taak AlimentatieConnector met eigen waakhond: alleen alarm
 };
 
+/** WhatsApp-bridges: naam, poort en map (de sleutel voor de bridge staat in store/.bridge-token). */
+const BRIDGES = [
+  { naam: "zakelijk", dienst: "WhatsAppBridge1", poort: 8082, map: "whatsapp-mcp" },
+  { naam: "privé", dienst: "WhatsAppBridge2", poort: 8081, map: "whatsapp-mcp-2" },
+];
+
 const nu = () => Date.now();
 const regels = [];
 function log(t) { regels.push(`${new Date().toISOString()} ${t}`); }
@@ -80,6 +90,45 @@ export async function controleerDiensten() {
     uit[route] = { status: s, goed: typeof s === "number" && s < 500 };
   }
   return uit;
+}
+
+/** Oordeel over het antwoord van /api/health van een bridge: { goed, oorzaak, advies }. */
+export function beoordeelBridge(http, j) {
+  if (typeof http !== "number") return { goed: false, oorzaak: `bridge antwoordt niet (${http})`, advies: "dienst en log van de bridge nakijken" };
+  if (http === 401 || http === 403) return { goed: false, oorzaak: `bridge weigert de sleutel (${http})`, advies: "store/.bridge-token vergelijken met de dienst" };
+  if (j?.connected === true) return { goed: true };
+  const code = j?.lastError?.code ? `, code ${j.lastError.code}` : "";
+  if (j?.state === "outdated") return { goed: false, oorzaak: `WhatsApp weigert de clientversie${code}`, advies: "whatsmeow bijwerken en de bridge opnieuw bouwen; opnieuw koppelen helpt niet" };
+  if (j?.state === "logged_out" || j?.state === "pairing" || j?.paired === false) return { goed: false, oorzaak: `koppeling met de telefoon verbroken${code}`, advies: "Paul moet de QR-code opnieuw scannen" };
+  return { goed: false, oorzaak: `niet verbonden met WhatsApp (${j?.state || `HTTP ${http}`}${code})`, advies: "log van de bridge nakijken" };
+}
+
+async function controleerBridges() {
+  const uit = {};
+  for (const b of BRIDGES) {
+    let http, j = null;
+    try {
+      const sleutel = fs.readFileSync(path.join(ROOT, "repos", "whatsapp", b.map, "whatsapp-bridge", "store", ".bridge-token"), "utf8").trim();
+      const r = await fetch(`http://127.0.0.1:${b.poort}/api/health`, { headers: { Authorization: `Bearer ${sleutel}` }, signal: AbortSignal.timeout(10_000) });
+      http = r.status;
+      j = await r.json().catch(() => null);
+    } catch (e) { http = e.cause?.code || e.code || e.name; }
+    uit[b.naam] = { dienst: b.dienst, ...beoordeelBridge(http, j) };
+  }
+  return uit;
+}
+
+/**
+ * Alarmstand van één soort storing. stand ({ storing_sinds, alarm_om }) wordt bijgewerkt; het antwoord zegt wat er
+ * te melden is: "alarm" (15 minuten of langer, daarna elke 6 uur), "opgelost" (na een eerder alarm) of null.
+ */
+export function alarmStap(stand, stuk, t = nu()) {
+  if (stuk) {
+    stand.storing_sinds ||= t;
+    if (t - stand.storing_sinds < 15 * MIN) return null;
+    return !stand.alarm_om || t - stand.alarm_om >= 6 * 60 * MIN ? "alarm" : null;
+  }
+  return stand.storing_sinds && stand.alarm_om ? "opgelost" : null;
 }
 
 /** Funnel-relays van buitenaf, zoals de oude funnel-bewaking.mjs. */
@@ -210,7 +259,24 @@ async function main() {
     delete staat.storing_sinds; delete staat.alarm_om;
   }
 
-  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
+  // 4. WhatsApp-bridges: eigen alarmstand, zodat een lange WhatsApp-storing een andere storing niet verbergt
+  const whatsapp = await controleerBridges();
+  const wa = (staat.whatsapp ||= {});
+  const waStuk = Object.entries(whatsapp).filter(([, b]) => !b.goed);
+  for (const [naam, b] of waStuk) log(`whatsapp ${naam}: ${b.oorzaak}`);
+  const stap = alarmStap(wa, waStuk.length > 0);
+  if (stap) {
+    const tekst = stap === "alarm"
+      ? `WhatsApp-storing woonkamer-pc sinds ${tijd(wa.storing_sinds)} (waakhond, automatisch). ` +
+        waStuk.map(([naam, b]) => `${naam} (${b.dienst}): ${b.oorzaak}; ${b.advies}.`).join(" ") +
+        " Daar komen mogelijk geen berichten binnen. Start een beheersessie in C:\\mcp op de woonkamer-pc; zie C:\\mcp\\CLAUDE.md (WhatsApp-bridges, 22-12-2026). Verwijder niets."
+      : `WhatsApp-storing woonkamer-pc opgelost om ${tijd(nu())} (begon ${tijd(wa.storing_sinds)}). Geen actie nodig.`;
+    if (doe) { try { await vuur(tekst); if (stap === "alarm") wa.alarm_om = nu(); log(`whatsapp ${stap} gemeld`); } catch (e) { log(`whatsapp-melding mislukt: ${String(e.message).slice(0, 150)}`); } }
+    else log(`zou whatsapp ${stap} melden: ${tekst}`);
+  }
+  if (!waStuk.length) delete staat.whatsapp;
+
+  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
   if (!DROOG) { fs.writeFileSync(STAAT, JSON.stringify(staat, null, 1)); fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); }
   else console.log(JSON.stringify(status, null, 1));
 }
