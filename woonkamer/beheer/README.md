@@ -7,3 +7,5 @@ Naam: kleine letters, cijfers en streepjes, eindigend op `.ps1` of `.mjs`.
 Starten: `node woonkamer/beheer.mjs vraag script <naam> [argumenten]`. De uitvoer (max. 8.000
 tekens) komt in `C:\mcp\data\beheer\uitkomst\<id>.json`, leesbaar voor gewone gebruikers: laat
 een script dus nooit geheimen uit `C:\mcp\secrets` afdrukken.
+
+- `voorwerk-taken.ps1 [nu]`: geplande taken "Voorwerk mail" en "Voorwerk nachtwaker" (workflowy-mcp, map `voorwerk`).
