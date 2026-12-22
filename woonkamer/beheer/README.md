@@ -9,3 +9,4 @@ tekens) komt in `C:\mcp\data\beheer\uitkomst\<id>.json`, leesbaar voor gewone ge
 een script dus nooit geheimen uit `C:\mcp\secrets` afdrukken.
 
 - `voorwerk-taken.ps1`: geplande taken "Voorwerk dag" en "Voorwerk nacht" (workflowy-mcp, map `voorwerk`); `draai <onderdeel>` draait een onderdeel meteen.
+- `dossier-inlezen.mjs <tellen|direct|goedkoop|stand> <mapnaam in base64url> [proef]`: dossier inlezen via de API (repo workflowy-mcp) voor een sessie zonder de tool `dossier_inlezen`.
