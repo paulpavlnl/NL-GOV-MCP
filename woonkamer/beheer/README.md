@@ -8,4 +8,4 @@ Starten: `node woonkamer/beheer.mjs vraag script <naam> [argumenten]`. De uitvoe
 tekens) komt in `C:\mcp\data\beheer\uitkomst\<id>.json`, leesbaar voor gewone gebruikers: laat
 een script dus nooit geheimen uit `C:\mcp\secrets` afdrukken.
 
-- `voorwerk-taken.ps1 [nu]`: geplande taken "Voorwerk mail" en "Voorwerk nachtwaker" (workflowy-mcp, map `voorwerk`).
+- `voorwerk-taken.ps1`: geplande taken "Voorwerk dag" en "Voorwerk nacht" (workflowy-mcp, map `voorwerk`); `draai <onderdeel>` draait een onderdeel meteen.
