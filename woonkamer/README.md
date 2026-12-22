@@ -51,6 +51,10 @@ Geplande taak (SYSTEM, elke 2 minuten) start `C:\mcp\install\funnel-bewaking.ps1
    zonder werkende adapter eens per 15). Aanleiding: 26/27-11-2026 hing de USB-adapter en raakte Tailscale uitgelogd.
 3. **Alarm:** duurt een storing 15 minuten of langer, dan één melding via de projecttaak
    (`C:\mcp\data\claude-taken\taak.json`, zelfde route als het voorfilter), na 6 uur opnieuw; na herstel "opgelost".
+4. **WhatsApp:** beide bridges (8082 zakelijk, 8081 privé) moeten op `/api/health` melden dat ze met WhatsApp
+   verbonden zijn. Zo niet: na 15 minuten een eigen melding met de oorzaak (clientversie geweigerd, koppeling
+   verbroken, niet verbonden), los van het alarm onder 3. De bridge verbindt zelf opnieuw; de waakhond herstart
+   hem niet. Aanleiding: 21/22-12-2026, WhatsApp weigerde de oude versie terwijl dienst en poort goed waren.
 
 Log: `C:\mcp\logs\funnel-bewaking.log`; stand: `C:\mcp\data\bewaking\status.json`. Proberen zonder iets te doen:
 `node bewaking.mjs --droog` (testen met `MCP_ROOT`, `WOONKAMER_HOST`, `WOONKAMER_PROXY`). Uit (alleen meten):
