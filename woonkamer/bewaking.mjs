@@ -17,6 +17,10 @@
  *    en bij een geweigerde versie of een verbroken koppeling helpt herstarten niet.
  *    Aanleiding: 21/22-12-2026 weigerde WhatsApp de oude clientversie (405) terwijl dienst en poort goed waren.
  *
+ * 5. Google Drive (back-up van C:\mcp en weg voor WhatsApp-bestanden): draait Drive, is C:\mcp gekoppeld en beweegt de
+ *    wachtrij? Zo niet: eerst Drive herstarten (taak DriveHerstart, drive-herstart.ps1), pas als dat niet helpt één
+ *    bericht in de LisTARDIS-Inbox. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
+ *
  * Droog (niets herstarten, niets afvuren): --droog of WOONKAMER_BEWAKING_DROOG=1.
  * Uit: bestand C:\mcp\data\bewaking\uit (dan alleen meten en loggen).
  * Exitcode 0 altijd (de oude ps1 herstartte bij exitcode 1 zelf Tailscale; dat doet dit script nu zelf).
@@ -28,6 +32,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { meldListardis } from "../scripts/meld-listardis.mjs";
+import { instellingen as listardis } from "./meldingen.mjs";
 
 const ROOT = process.env.MCP_ROOT || "C:\\mcp";
 const HOST = process.env.WOONKAMER_HOST || "woonkamer.tail122f37.ts.net";
@@ -125,12 +131,28 @@ async function controleerBridges() {
  */
 export function beoordeelDrive(m, stand, t = nu()) {
   if (m.fout) return { goed: false, oorzaak: m.fout };
-  if (!m.draait) return { goed: false, oorzaak: "Google Drive draait niet" };
+  if (!m.draait) return { goed: false, herstart: true, oorzaak: "Google Drive draait niet" };
   if (!m.gekoppeld) return { goed: false, oorzaak: "C:\\mcp is niet meer gekoppeld aan Google Drive" };
   if (!m.wachtrij || stand.eerste !== m.eerste) { stand.eerste = m.eerste; stand.sinds = t; }
   const uren = (t - stand.sinds) / (60 * MIN);
-  if (m.wachtrij >= 50 && uren >= 2) return { goed: false, wachtrij: m.wachtrij, oorzaak: `de wachtrij van Google Drive staat stil sinds ${tijd(stand.sinds)} (${m.wachtrij} stappen)` };
+  if (m.wachtrij >= 50 && uren >= 2) return { goed: false, herstart: true, wachtrij: m.wachtrij, oorzaak: `de wachtrij van Google Drive staat stil sinds ${tijd(stand.sinds)} (${m.wachtrij} stappen)` };
   return { goed: true, wachtrij: m.wachtrij };
+}
+
+/**
+ * Wat te doen met Google Drive: "herstart" (na 6 minuten storing, één keer per storing, alleen als dat kan helpen),
+ * "melden" (30 minuten na de herstart nog stuk, of 15 minuten stuk als herstarten niet helpt; één keer per storing) of null.
+ */
+export function driveStap(dr, drive, t = nu()) {
+  if (drive.goed) { delete dr.begin; delete dr.herstart_om; delete dr.gemeld; return null; }
+  dr.begin ||= t;
+  if (drive.herstart && !dr.herstart_om) {
+    if (t - dr.begin < 6 * MIN) return null;
+    dr.herstart_om = t;
+    return "herstart";
+  }
+  if (dr.gemeld) return null;
+  return dr.herstart_om ? (t - dr.herstart_om >= 30 * MIN ? "melden" : null) : (t - dr.begin >= 15 * MIN ? "melden" : null);
 }
 
 async function meetDrive() {
@@ -305,22 +327,22 @@ async function main() {
   }
   if (!waStuk.length) delete staat.whatsapp;
 
-  // 5. Google Drive (back-up van C:\\mcp en WhatsApp-bestanden): eigen alarmstand, alleen melden
+  // 5. Google Drive (back-up van C:\\mcp en WhatsApp-bestanden): eerst Drive herstarten, helpt dat niet dan één bericht in LisTARDIS
   const dr = (staat.drive ||= {});
   const drive = beoordeelDrive(await meetDrive(), (dr.rij ||= {}));
   if (!drive.goed) log(`drive: ${drive.oorzaak}`);
-  const drStap = alarmStap(dr, !drive.goed);
-  if (drStap) {
-    const tekst = drStap === "alarm"
-      ? `Google Drive op de woonkamer-pc sinds ${tijd(dr.storing_sinds)} niet in orde (waakhond, automatisch): ${drive.oorzaak}. ` +
-        "C:\\mcp en nieuwe WhatsApp-bestanden komen nu niet in Drive. Start een beheersessie in C:\\mcp op de woonkamer-pc; zie C:\\mcp\\CLAUDE.md (Google Drive, 23-12-2026). Koppel niets los en verwijder niets."
-      : `Google Drive op de woonkamer-pc weer in orde om ${tijd(nu())} (begon ${tijd(dr.storing_sinds)}). Geen actie nodig.`;
-    if (doe) { try { await vuur(tekst); if (drStap === "alarm") dr.alarm_om = nu(); log(`drive ${drStap} gemeld`); } catch (e) { log(`drive-melding mislukt: ${String(e.message).slice(0, 150)}`); } }
-    else log(`zou drive ${drStap} melden: ${tekst}`);
+  const drStap = driveStap(dr, drive);
+  if (drStap === "herstart") {
+    if (doe) { try { ps("Start-ScheduledTask DriveHerstart -ErrorAction Stop"); log("drive: Google Drive herstart"); } catch (e) { log(`drive: herstart mislukt: ${String(e.message).slice(0, 100)}`); } }
+    else log("zou Google Drive herstarten");
+  } else if (drStap === "melden") {
+    const titel = `Google Drive op de woonkamer-pc werkt niet goed: ${drive.oorzaak}`;
+    const notitie = `Sinds ${tijd(dr.begin)}.${dr.herstart_om ? ` Drive is om ${tijd(dr.herstart_om)} vanzelf opnieuw opgestart; dat hielp niet.` : ""} C:\\mcp en nieuwe WhatsApp-bestanden komen nu niet in Drive. Uitleg voor een beheersessie: C:\\mcp\\CLAUDE.md, Google Drive (23-12-2026). Niets loskoppelen of verwijderen.`;
+    if (doe) { const m = await meldListardis({ titel, notitie, instellingen: listardis(ROOT) }); if (m.ok) dr.gemeld = nu(); log(`drive: melding ${m.ok ? "in LisTARDIS" : `mislukt: ${m.fout}`}`); }
+    else log(`zou in LisTARDIS melden: ${titel} | ${notitie}`);
   }
-  if (drive.goed) { delete dr.storing_sinds; delete dr.alarm_om; }
 
-  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, drive: { ...drive, storing_sinds: dr.storing_sinds ? new Date(dr.storing_sinds).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
+  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, drive: { ...drive, storing_sinds: dr.begin ? new Date(dr.begin).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
   if (!DROOG) { fs.writeFileSync(STAAT, JSON.stringify(staat, null, 1)); fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); }
   else console.log(JSON.stringify(status, null, 1));
 }
