@@ -96,5 +96,5 @@ uit die een gewone gebruiker (en dus een Claude-sessie) in een wachtrij zet. Gee
 
 `vraag` wacht op de uitkomst (meestal binnen 5 tot 30 s) en geeft die als JSON; exitcode 0 = gelukt. Wachtrij
 `C:\mcp\data\beheer\opdrachten`, uitkomsten `C:\mcp\data\beheer\uitkomst` (7 dagen), log `C:\mcp\logs\beheer.log`,
-laatste ronde in `C:\mcp\data\beheer\hartslag.txt`. Uit: bestand `C:\mcp\data\beheer\uit`. Een wijziging in
+laatste ronde in `C:\ProgramData\mcp-beheer\hartslag.txt`. Uit: bestand `C:\mcp\data\beheer\uit`. Een wijziging in
 `beheer.mjs` werkt vanaf de volgende minuut. Weghalen: `Unregister-ScheduledTask 'MCP beheer'` (als beheerder).
