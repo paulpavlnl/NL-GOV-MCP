@@ -28,6 +28,8 @@ const MAP = path.join(ROOT, 'data', 'beheer');
 const OPDRACHTEN = path.join(MAP, 'opdrachten');
 const UITKOMST = path.join(MAP, 'uitkomst');
 const LOG = path.join(ROOT, 'logs', 'beheer.log');
+// Buiten C:\mcp: Google Drive synchroniseert die map en brak elke 2 s een upload af (23-12-2026).
+const HARTSLAG = path.join(process.env.ProgramData || 'C:\\ProgramData', 'mcp-beheer', 'hartslag.txt');
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HIER, '..');
 const SCRIPTMAP = path.join(HIER, 'beheer');
@@ -128,6 +130,7 @@ function zorgMappen() {
 
 async function run() {
   zorgMappen();
+  try { fs.mkdirSync(path.dirname(HARTSLAG), { recursive: true }); } catch {}
   const eind = Date.now() + 55_000;
   while (Date.now() < eind) {
     if (!fs.existsSync(path.join(MAP, 'uit'))) {
@@ -135,7 +138,7 @@ async function run() {
         try { verwerk(path.join(OPDRACHTEN, f)); } catch (e) { log(`${f} FOUT ${e.message}`); }
       }
     }
-    fs.writeFileSync(path.join(MAP, 'hartslag.txt'), new Date().toISOString());
+    try { fs.writeFileSync(HARTSLAG, new Date().toISOString()); } catch {} // alleen een levensteken
     await new Promise((r) => setTimeout(r, 2000));
   }
   // oude uitkomsten (> 7 dagen) opruimen
@@ -165,7 +168,7 @@ async function vraag([actie, doel, ...argumenten]) {
     await new Promise((r) => setTimeout(r, 1000));
   }
   let hart = '?';
-  try { hart = fs.readFileSync(path.join(MAP, 'hartslag.txt'), 'utf8'); } catch {}
+  try { hart = fs.readFileSync(HARTSLAG, 'utf8'); } catch {}
   console.error(`Geen uitkomst binnen 15 minuten (laatste hartslag beheertaak: ${hart}). Opdracht ${id} ligt nog klaar.`);
   process.exit(3);
 }
