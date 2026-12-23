@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alarmStap, beoordeelBridge, beoordeelDrive } from "./bewaking.mjs";
+import { alarmStap, beoordeelBridge, beoordeelDrive, driveStap } from "./bewaking.mjs";
 
 const MIN = 60_000;
 
@@ -41,4 +41,18 @@ test("Google Drive: rij die beweegt is goed, stilstaande rij, losgekoppeld en ge
   assert.equal(beoordeelDrive({ ...m, eerste: 9, wachtrij: 2 }, stand, 1000 + 6 * uur).goed, true);
   assert.equal(beoordeelDrive({ ...m, gekoppeld: false }, {}).goed, false);
   assert.equal(beoordeelDrive({ draait: false }, {}).goed, false);
+});
+
+test("Google Drive: eerst herstarten, dan pas één melding, na herstel opnieuw", () => {
+  const s = {}, t = 1_000_000_000_000, stuk = { goed: false, herstart: true }, los = { goed: false };
+  assert.equal(driveStap(s, stuk, t), null);
+  assert.equal(driveStap(s, stuk, t + 6 * MIN), "herstart");
+  assert.equal(driveStap(s, stuk, t + 20 * MIN), null);
+  assert.equal(driveStap(s, stuk, t + 36 * MIN), "melden");
+  s.gemeld = t + 36 * MIN;
+  assert.equal(driveStap(s, stuk, t + 900 * MIN), null);
+  assert.equal(driveStap(s, { goed: true }, t + 901 * MIN), null);
+  assert.deepEqual(s, {});
+  assert.equal(driveStap(s, los, t), null);
+  assert.equal(driveStap(s, los, t + 15 * MIN), "melden");
 });
