@@ -55,6 +55,10 @@ Geplande taak (SYSTEM, elke 2 minuten) start `C:\mcp\install\funnel-bewaking.ps1
    verbonden zijn. Zo niet: na 15 minuten een eigen melding met de oorzaak (clientversie geweigerd, koppeling
    verbroken, niet verbonden), los van het alarm onder 3. De bridge verbindt zelf opnieuw; de waakhond herstart
    hem niet. Aanleiding: 21/22-12-2026, WhatsApp weigerde de oude versie terwijl dienst en poort goed waren.
+5. **Google Drive:** heel `C:\mcp` staat via Google Drive voor desktop (paul@pavl.nl) in `Mijn computer/mcp`; ook de
+   WhatsApp-bestanden lopen daarlangs. Drive moet draaien, `C:\mcp` moet gekoppeld zijn en de wachtrij moet bewegen
+   (dezelfde stap twee uur vooraan met 50 of meer wachtende stappen = storing). Zo niet: na 15 minuten een eigen melding,
+   geen ingreep. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
 
 Log: `C:\mcp\logs\funnel-bewaking.log`; stand: `C:\mcp\data\bewaking\status.json`. Proberen zonder iets te doen:
 `node bewaking.mjs --droog` (testen met `MCP_ROOT`, `WOONKAMER_HOST`, `WOONKAMER_PROXY`). Uit (alleen meten):

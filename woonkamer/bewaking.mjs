@@ -119,6 +119,35 @@ async function controleerBridges() {
 }
 
 /**
+ * Google Drive voor desktop (paul@pavl.nl): staat C:\\mcp nog gekoppeld en beweegt de wachtrij? Leest alleen de lokale
+ * administratie van Drive. stand ({ eerste, sinds }) onthoudt hoe lang dezelfde stap vooraan staat (18-12-2026: de rij
+ * hing vijf dagen op één stap en groeide tot 26.114 stappen, zonder melding).
+ */
+export function beoordeelDrive(m, stand, t = nu()) {
+  if (m.fout) return { goed: false, oorzaak: m.fout };
+  if (!m.draait) return { goed: false, oorzaak: "Google Drive draait niet" };
+  if (!m.gekoppeld) return { goed: false, oorzaak: "C:\\mcp is niet meer gekoppeld aan Google Drive" };
+  if (!m.wachtrij || stand.eerste !== m.eerste) { stand.eerste = m.eerste; stand.sinds = t; }
+  const uren = (t - stand.sinds) / (60 * MIN);
+  if (m.wachtrij >= 50 && uren >= 2) return { goed: false, wachtrij: m.wachtrij, oorzaak: `de wachtrij van Google Drive staat stil sinds ${tijd(stand.sinds)} (${m.wachtrij} stappen)` };
+  return { goed: true, wachtrij: m.wachtrij };
+}
+
+async function meetDrive() {
+  const basis = process.env.WOONKAMER_DRIVEFS || "C:\\Users\\pavan\\AppData\\Local\\Google\\DriveFS";
+  const account = process.env.WOONKAMER_DRIVE_ACCOUNT || "109683539328808782730"; // paul@pavl.nl
+  try {
+    const draait = execFileSync("tasklist.exe", ["/FI", "IMAGENAME eq GoogleDriveFS.exe", "/NH"], { encoding: "utf8", timeout: 20_000 }).includes("GoogleDriveFS");
+    if (!draait) return { draait };
+    const { DatabaseSync } = await import("node:sqlite");
+    const lees = (f, sql) => { const db = new DatabaseSync(path.join(basis, f), { readOnly: true }); try { return db.prepare(sql).get(); } finally { db.close(); } };
+    const root = lees("root_preference_sqlite.db", `select count(*) c from roots where account_token='${account}' and lower(last_seen_absolute_path)='c:\\mcp'`);
+    const rij = lees(path.join(account, "mirror_metadata_sqlite.db"), "select count(*) c, min(id) a from operations");
+    return { draait, gekoppeld: root.c > 0, wachtrij: rij.c, eerste: rij.a };
+  } catch (e) { return { fout: `administratie van Google Drive niet leesbaar (${String(e.message).slice(0, 80)})` }; }
+}
+
+/**
  * Alarmstand van één soort storing. stand ({ storing_sinds, alarm_om }) wordt bijgewerkt; het antwoord zegt wat er
  * te melden is: "alarm" (15 minuten of langer, daarna elke 6 uur), "opgelost" (na een eerder alarm) of null.
  */
@@ -276,7 +305,22 @@ async function main() {
   }
   if (!waStuk.length) delete staat.whatsapp;
 
-  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
+  // 5. Google Drive (back-up van C:\\mcp en WhatsApp-bestanden): eigen alarmstand, alleen melden
+  const dr = (staat.drive ||= {});
+  const drive = beoordeelDrive(await meetDrive(), (dr.rij ||= {}));
+  if (!drive.goed) log(`drive: ${drive.oorzaak}`);
+  const drStap = alarmStap(dr, !drive.goed);
+  if (drStap) {
+    const tekst = drStap === "alarm"
+      ? `Google Drive op de woonkamer-pc sinds ${tijd(dr.storing_sinds)} niet in orde (waakhond, automatisch): ${drive.oorzaak}. ` +
+        "C:\\mcp en nieuwe WhatsApp-bestanden komen nu niet in Drive. Start een beheersessie in C:\\mcp op de woonkamer-pc; zie C:\\mcp\\CLAUDE.md (Google Drive, 23-12-2026). Koppel niets los en verwijder niets."
+      : `Google Drive op de woonkamer-pc weer in orde om ${tijd(nu())} (begon ${tijd(dr.storing_sinds)}). Geen actie nodig.`;
+    if (doe) { try { await vuur(tekst); if (drStap === "alarm") dr.alarm_om = nu(); log(`drive ${drStap} gemeld`); } catch (e) { log(`drive-melding mislukt: ${String(e.message).slice(0, 150)}`); } }
+    else log(`zou drive ${drStap} melden: ${tekst}`);
+  }
+  if (drive.goed) { delete dr.storing_sinds; delete dr.alarm_om; }
+
+  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, drive: { ...drive, storing_sinds: dr.storing_sinds ? new Date(dr.storing_sinds).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
   if (!DROOG) { fs.writeFileSync(STAAT, JSON.stringify(staat, null, 1)); fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); }
   else console.log(JSON.stringify(status, null, 1));
 }
