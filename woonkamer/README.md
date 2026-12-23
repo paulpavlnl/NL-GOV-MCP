@@ -62,6 +62,11 @@ Geplande taak (SYSTEM, elke 2 minuten) start `C:\mcp\install\funnel-bewaking.ps1
    Helpt dat binnen 30 minuten niet, dan één gewoon bericht in de LisTARDIS-Inbox; geen mail. Koppelingen en instellingen
    van Drive blijven ongemoeid. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
 
+**Logmappen buiten Drive (23-12-2026):** `C:\mcp\logs` en de logmappen van WhatsApp (twee bridges, connector) zijn na
+`beheer/logs-buiten-drive.ps1 doe` koppelingen (junctions) naar `C:\ProgramData\mcp-logs`. Paden blijven gelijk. Reden: Drive blijft een
+bestand dat een dienst open houdt en beschrijft steeds opnieuw uploaden en blokkeert dan de rij. Nieuwe diensten: log
+naar `C:\mcp\logs`, nooit een open logbestand elders in `C:\mcp`. Terug: `beheer.mjs vraag script logs-buiten-drive.ps1 terug`.
+
 Log: `C:\mcp\logs\funnel-bewaking.log`; stand: `C:\mcp\data\bewaking\status.json`. Proberen zonder iets te doen:
 `node bewaking.mjs --droog` (testen met `MCP_ROOT`, `WOONKAMER_HOST`, `WOONKAMER_PROXY`). Uit (alleen meten):
 bestand `C:\mcp\data\bewaking\uit`. Terug naar de oude bewaking: `funnel-bewaking.oud.ps1` terugkopiëren naar
