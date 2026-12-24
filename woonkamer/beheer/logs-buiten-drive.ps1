@@ -4,10 +4,25 @@
 # vermoedelijk ook van 18 tot 23-12-2026). Drive volgt een junction niet.
 #   logs-buiten-drive.ps1 droog   alleen tonen
 #   logs-buiten-drive.ps1 doe     diensten stoppen, mappen verplaatsen, koppelen, diensten starten
-#   logs-buiten-drive.ps1 terug   mappen terugzetten
-param([ValidateSet('droog', 'doe', 'terug')][string]$Actie = 'droog')
+#   logs-buiten-drive.ps1 terug   mappen terugzetten (en de taak hieronder weghalen)
+#   logs-buiten-drive.ps1 plan    'doe' 2 minuten na het opstarten van de pc (taak "Logs buiten Drive"), voor als een open
+#                                 programma een logbestand vasthoudt; de taak verwijdert zichzelf zodra alles goed staat
+param([ValidateSet('droog', 'doe', 'terug', 'plan')][string]$Actie = 'droog')
 $ErrorActionPreference = 'Stop'
 $basis = 'C:\ProgramData\mcp-logs'
+$taak = 'Logs buiten Drive'
+if ($Actie -eq 'plan') {
+  $wat = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" doe"
+  $moment = New-ScheduledTaskTrigger -AtStartup
+  $moment.Delay = 'PT2M'
+  $wie = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+  $inst = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $taak -Action $wat -Trigger $moment -Settings $inst -Principal $wie -Force | Out-Null
+  "$taak gepland: 2 minuten na het opstarten"
+  exit 0
+}
+function Remove-Plan { Unregister-ScheduledTask -TaskName $taak -Confirm:$false -ErrorAction SilentlyContinue }
+if ($Actie -eq 'terug') { Remove-Plan }
 $mappen = [ordered]@{
   'C:\mcp\logs'                                                      = 'logs'
   'C:\mcp\repos\whatsapp\whatsapp-mcp\whatsapp-bridge\logs'          = 'whatsapp-bridge-zakelijk'
@@ -20,7 +35,7 @@ $werk = @(foreach ($p in $mappen.Keys) {
   if (-not (Test-Path $p)) { "$p ontbreekt, overgeslagen" | Out-Host; continue }
   if ((Test-Koppeling $p) -eq ($Actie -eq 'terug')) { [pscustomobject]@{ oud = $p; nieuw = $d } } else { "$p staat al goed" | Out-Host }
 })
-if (-not $werk) { 'niets te doen'; exit 0 }
+if (-not $werk) { if ($Actie -eq 'doe') { Remove-Plan }; 'niets te doen'; exit 0 }
 $diensten = @(Get-Service 'mcp-*', 'WhatsAppBridge1', 'WhatsAppBridge2' | Where-Object Status -eq 'Running')
 "diensten: $($diensten.Name -join ', ')"
 $werk | ForEach-Object { "$($_.oud) <-> $($_.nieuw) ($(@(Get-ChildItem $_.oud -Recurse -File -Force).Count) bestanden)" }
@@ -57,3 +72,5 @@ try {
 Start-Sleep 3
 Get-Service $diensten.Name | ForEach-Object { "$($_.Name) $($_.Status)" }
 if ($fout) { "FOUT: $($fout -join ' | ')"; exit 1 }
+if ($Actie -eq 'doe') { Remove-Plan }
+exit 0
