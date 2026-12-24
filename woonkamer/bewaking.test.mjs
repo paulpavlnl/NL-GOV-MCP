@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alarmStap, beoordeelBridge, beoordeelDrive, driveStap } from "./bewaking.mjs";
+import { alarmStap, beoordeelBridge, beoordeelDrive, driveStap, proefVernieuwen } from "./bewaking.mjs";
 
 const MIN = 60_000;
 
@@ -55,4 +55,17 @@ test("Google Drive: eerst herstarten, dan pas één melding, na herstel opnieuw"
   assert.deepEqual(s, {});
   assert.equal(driveStap(s, los, t), null);
   assert.equal(driveStap(s, los, t + 15 * MIN), "melden");
+});
+
+test("Google Drive: proefbestand moet binnen 3 uur aankomen", () => {
+  const uur = 3_600_000, t = 1_000_000_000_000, m = { draait: true, gekoppeld: true, wachtrij: 1, eerste: 7 };
+  const met = (aangekomen, geschreven) => beoordeelDrive({ ...m, proef: { aangekomen, geschreven } }, {}, t);
+  assert.equal(met(true, t - 9 * uur).goed, true);
+  assert.equal(met(false, t - 2 * uur).goed, true);
+  assert.equal(met(false, t - 3 * uur).goed, false);
+  assert.equal(met(false, t - 3 * uur).herstart, true);
+  assert.equal(proefVernieuwen(null, t), true);
+  assert.equal(proefVernieuwen({ aangekomen: true, geschreven: t - 2 * uur }, t), true);
+  assert.equal(proefVernieuwen({ aangekomen: true, geschreven: t - 0.5 * uur }, t), false);
+  assert.equal(proefVernieuwen({ aangekomen: false, geschreven: t - 9 * uur }, t), false);
 });

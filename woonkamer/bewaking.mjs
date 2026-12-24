@@ -19,7 +19,8 @@
  *
  * 5. Google Drive (back-up van C:\mcp en weg voor WhatsApp-bestanden): draait Drive, is C:\mcp gekoppeld en beweegt de
  *    wachtrij? Zo niet: eerst Drive herstarten (taak DriveHerstart, drive-herstart.ps1), pas als dat niet helpt één
- *    bericht in de LisTARDIS-Inbox. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
+ *    bericht in de LisTARDIS-Inbox. Elk uur een proefbestand (data\bewaking\drive-proef.txt) dat echt in Drive moet
+ *    aankomen; na 3 uur niet aangekomen = storing. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
  *
  * Droog (niets herstarten, niets afvuren): --droog of WOONKAMER_BEWAKING_DROOG=1.
  * Uit: bestand C:\mcp\data\bewaking\uit (dan alleen meten en loggen).
@@ -136,8 +137,14 @@ export function beoordeelDrive(m, stand, t = nu()) {
   if (!m.wachtrij || stand.eerste !== m.eerste) { stand.eerste = m.eerste; stand.sinds = t; }
   const uren = (t - stand.sinds) / (60 * MIN);
   if (m.wachtrij >= 50 && uren >= 2) return { goed: false, herstart: true, wachtrij: m.wachtrij, oorzaak: `de wachtrij van Google Drive staat stil sinds ${tijd(stand.sinds)} (${m.wachtrij} stappen)` };
-  return { goed: true, wachtrij: m.wachtrij };
+  // Proefbestand: komt een gewijzigd bestand echt aan? Ziet ook een lus op één bestand (23-12-2026: spraak.log), waarbij
+  // de wachtrij klein blijft en beweegt terwijl de rest niet aan de beurt komt.
+  if (m.proef && !m.proef.aangekomen && t - m.proef.geschreven >= 3 * 60 * MIN) return { goed: false, herstart: true, wachtrij: m.wachtrij, oorzaak: `een proefbestand van ${tijd(m.proef.geschreven)} is niet in Google Drive aangekomen` };
+  return { goed: true, wachtrij: m.wachtrij, ...(m.proef ? { proef: m.proef.aangekomen ? "aangekomen" : "onderweg", proef_van: new Date(m.proef.geschreven).toISOString() } : {}) };
 }
+
+/** Nieuw proefbestand nodig: het bestaat nog niet, of het vorige is aangekomen en minstens een uur oud. */
+export const proefVernieuwen = (proef, t = nu()) => !proef || (proef.aangekomen && t - proef.geschreven >= 60 * MIN);
 
 /**
  * Wat te doen met Google Drive: "herstart" (na 6 minuten storing, één keer per storing, alleen als dat kan helpen),
@@ -155,6 +162,8 @@ export function driveStap(dr, drive, t = nu()) {
   return dr.herstart_om ? (t - dr.herstart_om >= 30 * MIN ? "melden" : null) : (t - dr.begin >= 15 * MIN ? "melden" : null);
 }
 
+const PROEF = path.join(ROOT, "data", "bewaking", "drive-proef.txt");
+
 async function meetDrive() {
   const basis = process.env.WOONKAMER_DRIVEFS || "C:\\Users\\pavan\\AppData\\Local\\Google\\DriveFS";
   const account = process.env.WOONKAMER_DRIVE_ACCOUNT || "109683539328808782730"; // paul@pavl.nl
@@ -165,7 +174,13 @@ async function meetDrive() {
     const lees = (f, sql) => { const db = new DatabaseSync(path.join(basis, f), { readOnly: true }); try { return db.prepare(sql).get(); } finally { db.close(); } };
     const root = lees("root_preference_sqlite.db", `select count(*) c from roots where account_token='${account}' and lower(last_seen_absolute_path)='c:\\mcp'`);
     const rij = lees(path.join(account, "mirror_metadata_sqlite.db"), "select count(*) c, min(id) a from operations");
-    return { draait, gekoppeld: root.c > 0, wachtrij: rij.c, eerste: rij.a };
+    let proef = null;
+    if (fs.existsSync(PROEF)) {
+      const inDrive = lees(path.join(account, "mirror_metadata_sqlite.db"), "select max(modified_date) d from items where local_title='drive-proef.txt' and id not like 'local%' and trashed=0 and is_tombstone=0");
+      const geschreven = Math.floor(fs.statSync(PROEF).mtimeMs);
+      proef = { geschreven, aangekomen: (inDrive.d || 0) >= geschreven - 1000 };
+    }
+    return { draait, gekoppeld: root.c > 0, wachtrij: rij.c, eerste: rij.a, proef };
   } catch (e) { return { fout: `administratie van Google Drive niet leesbaar (${String(e.message).slice(0, 80)})` }; }
 }
 
@@ -329,7 +344,9 @@ async function main() {
 
   // 5. Google Drive (back-up van C:\\mcp en WhatsApp-bestanden): eerst Drive herstarten, helpt dat niet dan één bericht in LisTARDIS
   const dr = (staat.drive ||= {});
-  const drive = beoordeelDrive(await meetDrive(), (dr.rij ||= {}));
+  const gemeten = await meetDrive();
+  const drive = beoordeelDrive(gemeten, (dr.rij ||= {}));
+  if (doe && gemeten.gekoppeld && proefVernieuwen(gemeten.proef)) { try { fs.writeFileSync(PROEF, `Proefbestand van de waakhond (woonkamer/bewaking.mjs): komt dit in Google Drive aan?\n${new Date().toISOString()}\n`); } catch (e) { log(`drive: proefbestand niet geschreven: ${String(e.message).slice(0, 80)}`); } }
   if (!drive.goed) log(`drive: ${drive.oorzaak}`);
   const drStap = driveStap(dr, drive);
   if (drStap === "herstart") {
