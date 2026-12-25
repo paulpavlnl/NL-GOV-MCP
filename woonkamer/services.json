@@ -205,5 +205,28 @@
       "PORT": "3113",
       "MCP_KEY_FILE": "${ROOT}/data/alimentatie-mcp-sleutel.txt"
     }
+  },
+  {
+    "name": "zivver",
+    "titel": "Zivver (connector Zivver: mailen met gerechten, berichten naar Outlook)",
+    "repo": "https://github.com/paulpavlnl/zivver-mcp",
+    "branch": "main",
+    "port": 3114,
+    "route": "/zivver",
+    "health": "/healthz",
+    "mcpPad": "/mcp",
+    "install": [
+      "npm install --no-audit --no-fund"
+    ],
+    "build": [],
+    "start": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "3114",
+      "MCP_KEY_FILE": "${ROOT}/data/zivver-mcp-sleutel.txt",
+      "PUBLIC_URL": "https://${HOST}/zivver"
+    }
   }
 ]
