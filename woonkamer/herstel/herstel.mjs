@@ -188,7 +188,7 @@ function document(werk, stand) {
       GEMAAKT: nu(), HOST: host ?? "?", DOEL,
       INHOUD: tabel(["Bestand", "Bestanden", "MB", "Laatst gewijzigd"], Object.entries(stand.zips).map(([n, z]) => [`kopie\\${n}.zip`, z.aantal, (z.bytes / MB).toFixed(1), z.gewijzigd])),
       REPOS: tabel(["Map onder C:\\mcp", "GitHub", "Tak", "Commit"], repoRijen),
-      SERVERS: tabel(["Server", "Poort", "Pad", "Draait als"], services.map((s) => [s.titel, s.port, s.route, s.taak ? `geplande taak ${s.taak}` : `dienst mcp-${s.name}`])),
+      SERVERS: tabel(["Server", "Poort", "Pad", "Draait als"], services.map((s) => [s.titel, s.port, s.route, s.taak || s.name === "onenote" ? `geplande taak ${s.taak || "OneNoteConnector"}` : `dienst mcp-${s.name}`])),
       DIENSTEN: tabel(["Dienst", "Start", "Stand"], json(join(w, "diensten.json")).map((d) => [d.Name, d.StartMode, d.State])),
       TAKEN: tabel(["Taak", "Account", "Stand", "Doet"], json(join(w, "taken.json")).map((t) => [t.Naam, t.Account, t.Stand, t.Actie])),
       PROGRAMMAS: tabel(["Programma", "Versie"], json(join(w, "programmas.json")).map((p) => [p.Naam, p.Versie])),
