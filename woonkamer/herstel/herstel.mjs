@@ -150,11 +150,17 @@ const onderdelen = {
 
   /** Geplande taken, diensten, Tailscale en programmaversies. */
   windows(w) {
+    // terugzetten.ps1 haalt hiermee ook repo's op die na het schrijven van dat script zijn gemaakt.
+    schrijf(join(w, "repos.json"), JSON.stringify(eigenRepos(repos().map(({ naam, dir }) => ({ naam, remotes: draai("git", ["-c", "safe.directory=*", "-C", dir, "remote", "-v"]).stdout || "" }))), null, 1));
     const r = draai("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HIER, "windows-stand.ps1"), "-Uit", w]);
     if (r.status !== 0) fouten.push(`windows-stand: ${(r.stderr || r.stdout || "").slice(0, 300)}`);
   },
 };
 
+/** Uit "git remote -v": map onder repos en de repo onder paulpavlnl; zonder eigen repo weggelaten. */
+export function eigenRepos(lijst) {
+  return lijst.map(({ naam, remotes }) => ({ map: naam, repo: /github\.com\/paulpavlnl\/([\w.-]+?)(?:\.git)?\s/.exec(remotes)?.[1] })).filter((x) => x.repo);
+}
 function repos() {
   const r = join(ROOT, "repos");
   return [...readdirSync(r).filter((n) => n !== "whatsapp"), "whatsapp\\whatsapp-mcp", "whatsapp\\whatsapp-mcp-2", "whatsapp\\mcp-lokaal"]

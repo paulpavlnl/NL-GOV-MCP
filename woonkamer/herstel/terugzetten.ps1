@@ -86,6 +86,12 @@ $repos = @(@('nlgov', 'NL-GOV-MCP'), @('workflowy', 'workflowy-mcp'), @('studie'
   @('chromebook', 'chromebook-tijd'), @('mail', 'mail-mcp', 'claude/private-repo-imap-mcp-gue5kz'), @('eboekhouden', 'e-boekhouden-mcp'), @('alimentatie', 'alimentatie-mcp'),
   @('garmin', 'garmin-mcp'), @('onenote', 'onenote-mcp'), @('spraak', 'spraak-mcp'), @('rvr', 'rvr-mcp'),
   @('whatsapp\whatsapp-mcp', 'whatsapp-mcp'), @('whatsapp\whatsapp-mcp-2', 'whatsapp-mcp'), @('whatsapp\mcp-lokaal', 'whatsapp-connector'))
+# Repo's van na dit script: uit de kopie.
+$lijst = "$Root\herstel\windows\repos.json"
+if (Test-Path $lijst) {
+  $bekend = $repos | ForEach-Object { $_[0] }
+  foreach ($x in (Get-Content $lijst -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })) { if ($x.map -notin $bekend) { $repos += , @($x.map, $x.repo) } }
+}
 foreach ($r in $repos) {
   $d = "$Root\repos\$($r[0])"; $tak = if ($r[2]) { $r[2] } else { 'main' }
   if (Test-Path "$d\.git") { Write-Host "  $($r[0]): aanwezig"; continue }
