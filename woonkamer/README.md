@@ -14,6 +14,7 @@ woonkamer-pc (Windows, altijd aan). Claude.ai bereikt ze via Tailscale Funnel op
 | Chromebook-tijd (ManicTime Web source) | `https://<host>/chromebook/ws/<SECRET>/timeline` |
 | Chromebook-tijd (connector: `chromebook_tijdlijn`, `chromebook_status`) | `https://<host>/chromebook/mcp/<sleutel>`; de sleutel maakt de dienst zelf aan in `C:\mcp\data\chromebook-mcp-sleutel.txt` (`MCP_KEY_FILE`) |
 | Alimentatie (connector: `alimentatie_berekenen`) | `https://<host>/alimentatie/mcp/<sleutel>`; de sleutel maakt de server zelf aan in `C:\mcp\data\alimentatie-mcp-sleutel.txt` (`MCP_KEY_FILE`). Geen NSSM-dienst maar geplande taak `AlimentatieConnector` van de aangemelde gebruiker (Excel via COM; LocalSystem heeft geen Office), met waakhond `AlimentatieWaakhond`; veld `taak` in `services.json` |
+| Zivver | `https://<host>/zivver/mcp/<sleutel>`; de sleutel maakt de dienst zelf aan in `C:\mcp\data\zivver-mcp-sleutel.txt` (`MCP_KEY_FILE`) |
 | WhatsApp, OneNote | `https://<host>/whatsapp/...`, `https://<host>/onenote/...` (via `secrets/services.local.json`) |
 
 De ingevulde URL's staan na de installatie in `C:\mcp\secrets\urls.txt` (`node woonkamer.mjs status`).
