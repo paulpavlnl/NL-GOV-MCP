@@ -10,5 +10,5 @@ Doel (Paul, 25-12-2026): na een crash van de woonkamer-pc alles op een andere pc
 - Controle (uitpakken met `terugzetten.ps1 -AlleenUitpakken` en vergelijken): dezelfde opdracht met `controle`.
 - `HERSTEL.sjabloon.md`: de vaste tekst. `windows-stand.ps1`: taken, diensten, programma's.
 - Naslag, connectors en cloudtaken kan een script niet ophalen: de wekelijkse taak `herstel-cloudkopie` in de Claude-app zet ze in
-  `C:\mcp\data\herstel\cloud`.
+  `C:\mcp\data\herstel\cloud`, met `cloud.mjs` (weigert een lege of gehalveerde lijst).
 - Stand: `C:\mcp\data\herstel\status.json`; log: `C:\mcp\logs\herstel.log`. Terug: taak uitschakelen en de merge terugdraaien.

@@ -26,3 +26,9 @@ test("sjabloon: elk veld bekend, onbekend veld geeft een fout", () => {
   const code = readFileSync(new URL("./herstel.mjs", import.meta.url), "utf8");
   for (const v of velden) assert.match(code, new RegExp(`\\b${v}[:,]`), v);
 });
+
+test("cloudgegevens: naslagregels en triggers uit de opgeslagen antwoorden", async () => {
+  const { naslagRegels, triggers } = await import("./cloud.mjs");
+  assert.deepEqual(naslagRegels('{"notice":"x"}\n<untrusted>\n{"id":"plekken","version":2,"updatedAt":"t","data":{"tekst":"a"}}\n</untrusted>').map((d) => d.id), ["plekken"]);
+  assert.equal(triggers('HTTP 200\n{"data":[{"id":"trig_1","name":"a } b"}]}\nnog een regel {los}').data[0].id, "trig_1");
+});
