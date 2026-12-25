@@ -5,7 +5,8 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{1,40}$')][string]$Naam)
 $ErrorActionPreference = 'Stop'
 $hier = Split-Path $PSScriptRoot
 $root = if ($env:MCP_ROOT) { $env:MCP_ROOT } else { 'C:\mcp' }
-$s = Get-Content (Join-Path $hier 'services.json') -Raw -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.name -eq $Naam }
+$alle = Get-Content (Join-Path $hier 'services.json') -Raw -Encoding UTF8 | ConvertFrom-Json  # apart: PowerShell 5.1 geeft de lijst als een object door
+$s = $alle | Where-Object { $_.name -eq $Naam }
 if (-not $s -or $s.taak) { "$Naam staat niet als dienst in services.json"; exit 1 }
 $dienst = "mcp-$Naam"
 if (Get-Service $dienst -ErrorAction SilentlyContinue) { "$dienst bestaat al, niets gedaan"; exit 0 }
