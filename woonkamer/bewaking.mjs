@@ -43,6 +43,7 @@ const MAP = path.join(ROOT, "data", "bewaking");
 const STAAT = path.join(MAP, "staat.json");
 const STATUS = path.join(MAP, "status.json");
 const TAAK = path.join(ROOT, "data", "claude-taken", "taak.json");
+const SPRAAK_TOEZICHT = path.join(ROOT, "data", "spraak", "partijen", "toezicht.json");
 const TS = "C:\\Program Files\\Tailscale\\tailscale.exe";
 const PROXY = process.env.WOONKAMER_PROXY || "http://127.0.0.1:8080";
 const DROOG = process.argv.includes("--droog") || process.env.WOONKAMER_BEWAKING_DROOG === "1";
@@ -196,6 +197,19 @@ export function alarmStap(stand, stuk, t = nu()) {
     return !stand.alarm_om || t - stand.alarm_om >= 6 * 60 * MIN ? "alarm" : null;
   }
   return stand.storing_sinds && stand.alarm_om ? "opgelost" : null;
+}
+
+/** toezicht.json van de dienst mcp-spraak → storingen en wat de waakhond zelf kan doen (dienst, verwerker, word). */
+export function beoordeelSpraak(t, nuMs = nu()) {
+  if (!t) return { lopend: 0, storingen: [], acties: [] };
+  const oud = nuMs - t.tijd * 1000;
+  if (t.lopend && oud > 6 * MIN) return { lopend: t.lopend, storingen: [`de dienst mcp-spraak meldt al ${Math.round(oud / MIN)} min geen stand terwijl er een map loopt`], acties: ["dienst"] };
+  if (oud > 6 * MIN) return { lopend: 0, storingen: [], acties: [] };
+  const acties = [];
+  if (t.storingen.some((s) => /Word hangt/.test(s))) acties.push("word");
+  if (t.storingen.some((s) => /uitwerken staat stil/.test(s))) acties.push("verwerker");
+  if (t.storingen.some((s) => /ophalen uit Dropbox staat \d+ min stil/.test(s))) acties.push("dienst");
+  return { lopend: t.lopend, storingen: t.storingen, acties };
 }
 
 /** Funnel-relays van buitenaf, zoals de oude funnel-bewaking.mjs. */
@@ -360,7 +374,31 @@ async function main() {
     else log(`zou in LisTARDIS melden: ${titel} | ${notitie}`);
   }
 
-  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, drive: { ...drive, storing_sinds: dr.begin ? new Date(dr.begin).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
+  // 6. Spraak, mapverwerking (Dropbox-map uitwerken): de dienst schrijft elke minuut wat er stilstaat; hier herstellen en melden
+  const sp = (staat.spraak ||= {});
+  const spraak = beoordeelSpraak(leesJson(SPRAAK_TOEZICHT, null));
+  for (const o of spraak.storingen) log(`spraak: ${o}`);
+  for (const actie of spraak.acties) {
+    if (!magOpnieuw(staat, `spraak-${actie}`, 20)) continue;
+    const cmd = { dienst: "Restart-Service mcp-spraak -Force -ErrorAction Stop", verwerker: "Start-ScheduledTask OpnameVerwerker -ErrorAction Stop",
+      word: "Get-CimInstance Win32_Process -Filter \"Name='WINWORD.EXE'\" | Where-Object { $_.CommandLine -like '*\\data\\spraak\\opnames\\*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" }[actie];
+    if (doe) { try { ps(cmd); gedaan(staat, `spraak-${actie}`); log(`spraak: herstel ${actie} gedaan`); } catch (e) { log(`spraak: herstel ${actie} mislukt: ${String(e.message).slice(0, 120)}`); } }
+    else log(`zou spraak herstellen: ${actie}`);
+  }
+  const spStap = alarmStap(sp, spraak.storingen.length > 0);
+  if (spStap) {
+    const tekst = spStap === "alarm"
+      ? `Spraak, mapverwerking op de woonkamer-pc hapert sinds ${tijd(sp.storing_sinds)} (waakhond, automatisch): ${spraak.storingen.join("; ")}.${spraak.acties.length ? ` Zelf geprobeerd: ${spraak.acties.join(", ")}.` : ""} Stand: tool map_status van de connector Spraak; uitleg C:\\mcp\\CLAUDE.md (Spraak, bestand uit een gesprek). Verwijder niets.`
+      : `Spraak, mapverwerking loopt weer sinds ${tijd(nu())} (haperde vanaf ${tijd(sp.storing_sinds)}). Geen actie nodig.`;
+    if (doe) {
+      try { await vuur(tekst); log(`spraak ${spStap} gemeld`); }
+      catch (e) { const m = await meldListardis({ titel: tekst.slice(0, 120), notitie: tekst, instellingen: listardis(ROOT) }); log(`spraak ${spStap}: taak mislukt (${String(e.message).slice(0, 80)}), LisTARDIS ${m.ok ? "gelukt" : `mislukt: ${m.fout}`}`); }
+      if (spStap === "alarm") sp.alarm_om = nu();
+    } else log(`zou spraak ${spStap} melden: ${tekst}`);
+  }
+  if (!spraak.storingen.length) delete staat.spraak;
+
+  const status = { tijd: new Date().toISOString(), droog: DROOG, uit: UIT, spraak, funnel: { ...funnel, tailscale: ts, goed: funnelGoed }, diensten, whatsapp: { bridges: whatsapp, storing_sinds: wa.storing_sinds ? new Date(wa.storing_sinds).toISOString() : null, alarm_om: wa.alarm_om ? new Date(wa.alarm_om).toISOString() : null }, drive: { ...drive, storing_sinds: dr.begin ? new Date(dr.begin).toISOString() : null }, adapters, storing_sinds: staat.storing_sinds ? new Date(staat.storing_sinds).toISOString() : null, alarm_om: staat.alarm_om ? new Date(staat.alarm_om).toISOString() : null };
   if (!DROOG) { fs.writeFileSync(STAAT, JSON.stringify(staat, null, 1)); fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); }
   else console.log(JSON.stringify(status, null, 1));
 }
