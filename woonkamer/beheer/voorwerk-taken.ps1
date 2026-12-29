@@ -14,7 +14,7 @@ if ($Actie -eq 'draai') {
 }
 $wie = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $inst = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-$taken = @{ 'Voorwerk dag' = @('dag', @('07:00', '12:00', '16:30', '21:00')); 'Voorwerk nacht' = @('nacht', @('03:30')) }
+$taken = @{ 'Voorwerk dag' = @('dag', @('07:20', '12:20', '16:55', '21:00')); 'Voorwerk nacht' = @('nacht', @('03:30')) }
 foreach ($naam in $taken.Keys) {
   $wat = New-ScheduledTaskAction -Execute $node -Argument "`"$script`" $($taken[$naam][0])" -WorkingDirectory $map
   $momenten = $taken[$naam][1] | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
