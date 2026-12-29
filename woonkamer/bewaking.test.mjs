@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alarmStap, beoordeelBridge, beoordeelDrive, driveStap, proefVernieuwen } from "./bewaking.mjs";
+import { alarmStap, beoordeelSpraak, beoordeelBridge, beoordeelDrive, driveStap, proefVernieuwen } from "./bewaking.mjs";
 
 const MIN = 60_000;
 
@@ -68,4 +68,15 @@ test("Google Drive: proefbestand moet binnen 3 uur aankomen", () => {
   assert.equal(proefVernieuwen({ aangekomen: true, geschreven: t - 2 * uur }, t), true);
   assert.equal(proefVernieuwen({ aangekomen: true, geschreven: t - 0.5 * uur }, t), false);
   assert.equal(proefVernieuwen({ aangekomen: false, geschreven: t - 9 * uur }, t), false);
+});
+
+test("spraak: geen stand, verse stand, storingen en verouderde stand", () => {
+  const t = 1_000_000_000_000;
+  assert.deepEqual(beoordeelSpraak(null, t), { lopend: 0, storingen: [], acties: [] });
+  assert.deepEqual(beoordeelSpraak({ tijd: t / 1000 - 30, lopend: 1, storingen: [] }, t), { lopend: 1, storingen: [], acties: [] });
+  const s = beoordeelSpraak({ tijd: t / 1000 - 30, lopend: 1, storingen: ["NN: Word hangt 40 min op a.mp3", "ophalen uit Dropbox staat 16 min stil", "NN: 1 bestand(en) mislukt"] }, t);
+  assert.deepEqual(s.acties, ["word", "dienst"]);
+  assert.equal(s.storingen.length, 3);
+  assert.deepEqual(beoordeelSpraak({ tijd: t / 1000 - 600, lopend: 1, storingen: [] }, t).acties, ["dienst"]);
+  assert.deepEqual(beoordeelSpraak({ tijd: t / 1000 - 600, lopend: 0, storingen: ["oud"] }, t).storingen, []);
 });
