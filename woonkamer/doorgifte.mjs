@@ -4,6 +4,7 @@
  *
  *   /composio/mcp/<geheim>   -> https://connect.composio.dev/mcp   met x-consumer-api-key
  *   /listardis/mcp/<geheim>  -> https://www.listardis.com/mcp      met Authorization: Bearer
+ *   /tipuapp/mcp/<geheim>    -> https://connect.tipuapp.com/mcp    met OAuth, eenmalig aangemeld op /tipuapp/aanmelden/<geheim> (tipuapp.mjs)
  *
  * Het geheime pad is de enige toegangscontrole: wie het adres heeft, werkt met Pauls account.
  * De paden maakt de proxy zelf aan in data/doorgifte.json; ander pad = ander adres (bestand aanpassen, proxy herstarten).
@@ -15,6 +16,7 @@ import https from "node:https";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { maakTipuapp } from "./tipuapp.mjs";
 
 const ROOT = process.env.MCP_ROOT || "C:\\mcp";
 const PADEN = join(ROOT, "data", "doorgifte.json");
@@ -32,13 +34,14 @@ function listardisToken() {
 export const doelen = {
   composio: { url: "https://connect.composio.dev/mcp", kop: () => { const k = json(COMPOSIO).key; return k && { "x-consumer-api-key": k }; } },
   listardis: { url: "https://www.listardis.com/mcp", kop: () => { const t = listardisToken(); return t && { authorization: `Bearer ${t}` }; } },
+  tipuapp: maakTipuapp(),
 };
 
 /** De geheime paden; ontbrekende worden aangemaakt. Een bestaand maar onleesbaar bestand wordt nooit overschreven. */
 export function paden(bestand = PADEN) {
   let p = {};
   if (existsSync(bestand)) p = JSON.parse(readFileSync(bestand, "utf8"));
-  const mist = ["composio", "listardis", "sleutelpagina"].filter((k) => !/^[\w-]{32,}$/.test(p[k] || ""));
+  const mist = ["composio", "listardis", "sleutelpagina", "tipuapp", "tipuapp_aanmelden"].filter((k) => !/^[\w-]{32,}$/.test(p[k] || ""));
   if (mist.length) {
     for (const k of mist) p[k] = randomBytes(32).toString("hex");
     mkdirSync(dirname(bestand), { recursive: true });
@@ -49,13 +52,15 @@ export function paden(bestand = PADEN) {
 
 const gelijk = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
-/** { naam, soort: "mcp" | "sleutel" | "onbekend" } voor paden onder /composio en /listardis; anders undefined. */
+/** { naam, soort: "mcp" | "sleutel" | "aanmelden" | "terug" | "onbekend" } voor paden onder /composio, /listardis en /tipuapp; anders undefined. */
 export function kies(url, p) {
-  const m = url.match(/^\/(composio|listardis)(?:[/?]|$)/);
+  const m = url.match(/^\/(composio|listardis|tipuapp)(?:[/?]|$)/);
   if (!m) return undefined;
-  const d = url.split("?")[0].match(/^\/(composio|listardis)\/(mcp|sleutel)\/([\w-]+)\/?$/);
+  const d = url.split("?")[0].match(/^\/(composio|listardis|tipuapp)\/(mcp|sleutel|aanmelden)\/([\w-]+)\/?$/);
   if (d?.[2] === "mcp" && gelijk(d[3], p[d[1]])) return { naam: d[1], soort: "mcp" };
   if (d?.[1] === "composio" && d[2] === "sleutel" && gelijk(d[3], p.sleutelpagina)) return { naam: "composio", soort: "sleutel" };
+  if (d?.[1] === "tipuapp" && d[2] === "aanmelden" && gelijk(d[3], p.tipuapp_aanmelden)) return { naam: "tipuapp", soort: "aanmelden" };
+  if (/^\/tipuapp\/terug\?/.test(url)) return { naam: "tipuapp", soort: "terug" };
   return { naam: m[1], soort: "onbekend" };
 }
 
@@ -75,12 +80,14 @@ function fout(res, status, tekst) {
   res.end(JSON.stringify({ error: tekst }));
 }
 
-export function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request) {
+export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request) {
   if (!["POST", "GET", "DELETE"].includes(req.method)) return fout(res, 405, "methode niet toegestaan");
-  const geheim = doel.kop();
+  let geheim;
+  try { geheim = await doel.kop(); } catch (e) { return fout(res, 502, `${naam} antwoordt niet (${e.code || e.name})`); }
   if (!geheim) return fout(res, 503, `sleutel voor ${naam} ontbreekt`);
   const uit = vraag(doel.url, { method: req.method, headers: koppenHeen(req.headers, geheim) }, (a) => {
     // Een geweigerde sleutel is hier een fout van de proxy; 401 zou de client om OAuth laten vragen.
+    if (a.statusCode === 401) doel.verlopen?.();
     if (a.statusCode === 401 || (a.statusCode >= 300 && a.statusCode < 400)) { a.resume(); return fout(res, 502, `${naam} gaf ${a.statusCode}`); }
     res.writeHead(a.statusCode || 502, koppenTerug(a.headers));
     res.flushHeaders();
@@ -123,14 +130,15 @@ export async function sleutelpagina(req, res, { bestand = COMPOSIO, keuren = keu
   return toon(200, "<p>Opgeslagen. De koppeling met Composio werkt.</p>");
 }
 
-/** Behandelt een verzoek onder /composio of /listardis. Geeft false als het pad niet van de doorgifte is. */
+/** Behandelt een verzoek onder /composio, /listardis of /tipuapp. Geeft false als het pad niet van de doorgifte is. */
 export function doorgifte(req, res, p) {
   const k = kies(req.url || "/", p);
   if (!k) return false;
   const start = Date.now();
   res.on("close", () => console.log(JSON.stringify({ t: new Date(start).toISOString(), m: req.method, route: `/${k.naam}`, doorgifte: k.soort, sessie: Boolean(req.headers["mcp-session-id"]), status: res.statusCode, ms: Date.now() - start })));
-  if (k.soort === "mcp") stuurDoor(req, res, k.naam);
+  if (k.soort === "mcp") stuurDoor(req, res, k.naam).catch(() => fout(res, 500, "mislukt"));
   else if (k.soort === "sleutel") sleutelpagina(req, res).catch(() => fout(res, 500, "mislukt"));
+  else if (k.soort === "aanmelden" || k.soort === "terug") doelen.tipuapp[k.soort](req, res).catch(() => fout(res, 500, "mislukt"));
   else fout(res, 404, "onbekende route");
   return true;
 }

@@ -183,7 +183,7 @@ function document(werk, stand) {
   };
   // Doorgifte in de proxy (woonkamer/doorgifte.mjs): adressen voor Gemini Enterprise, authenticatie "Geen".
   const dg = leesJson(join(ROOT, "data", "doorgifte.json"), {});
-  const gemini = ["composio", "listardis"].filter((n) => dg[n]).map((n) => `\n## Gemini Enterprise: ${n}\nhttps://${host}/${n}/mcp/${dg[n]}\n`).join("");
+  const gemini = ["composio", "listardis", "tipuapp"].filter((n) => dg[n]).map((n) => `\n## Gemini Enterprise: ${n}\nhttps://${host}/${n}/mcp/${dg[n]}\n`).join("");
   const repoRijen = repos().map(({ naam, dir }) => {
     const g = (...a) => (draai("git", ["-c", "safe.directory=*", "-C", dir, ...a]).stdout || "").trim();
     const remotes = g("remote", "-v").split("\n").filter((x) => x.includes("(fetch)")).map((x) => x.replace(/\s*\(fetch\)/, "").replace(/\s+/, ": ").replace(/\/\/[^/@]*@/, "//")).join("; ");
