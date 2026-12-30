@@ -228,5 +228,25 @@
       "MCP_KEY_FILE": "${ROOT}/data/zivver-mcp-sleutel.txt",
       "PUBLIC_URL": "https://${HOST}/zivver"
     }
+  },
+  {
+    "name": "portaal",
+    "titel": "Portaal (webapp met alle Claude-pagina's)",
+    "repo": "https://github.com/paulpavlnl/portaal",
+    "branch": "main",
+    "port": 3115,
+    "route": "/portaal",
+    "health": "/health",
+    "mcpPad": "/",
+    "install": [],
+    "build": [],
+    "start": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "3115",
+      "DATA_MAP": "${ROOT}/data/portaal"
+    }
   }
 ]
