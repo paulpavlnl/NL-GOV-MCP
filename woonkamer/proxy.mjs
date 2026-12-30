@@ -4,15 +4,20 @@
  * 127.0.0.1:8080, en dit script stuurt /nlgov/... door naar NL-GOV-MCP als /..., /workflowy/... naar
  * Workflowy, enzovoort (services.json, veld route). Streams (SSE) gaan ongebufferd door.
  * MCP-verzoeken zonder geldige sessie worden hersteld via een warme sessie per route (sessieherstel.mjs).
+ * /composio en /listardis gaan met een geheim pad naar buiten, met de sleutel erbij (doorgifte.mjs).
  * OAuth-ontdekking volgens RFC 9728/8414 (/.well-known/<soort>/<route>/...) gaat naar de juiste server.
  */
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { services } from "./woonkamer.mjs";
 import { leesBody, behandel, houdWarm, stand } from "./sessieherstel.mjs";
+import { doorgifte, paden } from "./doorgifte.mjs";
 
 const PORT = Number(process.env.PROXY_PORT || 8080);
 const routes = services.filter((s) => s.route);
+
+// Een fout in de doorgifte mag de eigen servers nooit raken.
+let doorgiftePaden;
 
 /** Welke server en welk pad daar: { s, pad } of undefined. */
 export function kiesRoute(url) {
@@ -28,6 +33,7 @@ export function kiesRoute(url) {
 }
 
 const server = http.createServer(async (req, res) => {
+  if (doorgiftePaden && doorgifte(req, res, doorgiftePaden)) return;
   const keuze = kiesRoute(req.url || "/");
   if (!keuze) {
     res.writeHead(req.url === "/" ? 200 : 404, { "Content-Type": "application/json" });
@@ -70,6 +76,7 @@ server.headersTimeout = 60_000;
 server.keepAliveTimeout = 65_000;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  try { doorgiftePaden = paden(); } catch (e) { console.log(`doorgifte uit: ${e.message}`); }
   houdWarm();
   server.listen(PORT, "127.0.0.1", () => console.log(`woonkamer-proxy op 127.0.0.1:${PORT}: ${routes.map((r) => r.route).join(" ")}`));
 }
