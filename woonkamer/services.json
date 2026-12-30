@@ -231,7 +231,7 @@
   },
   {
     "name": "portaal",
-    "titel": "Portaal (webapp met alle Claude-pagina's)",
+    "titel": "Portaal (webapp met alle Claude-pagina's; adres hieronder is de koppeling voor Gemini)",
     "repo": "https://github.com/paulpavlnl/portaal",
     "branch": "main",
     "port": 3115,
@@ -246,7 +246,8 @@
     ],
     "env": {
       "PORT": "3115",
-      "DATA_MAP": "${ROOT}/data/portaal"
+      "DATA_MAP": "${ROOT}/data/portaal",
+      "MCP_KEY_FILE": "${ROOT}/data/portaal/mcp-sleutel.txt"
     }
   }
 ]
