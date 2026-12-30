@@ -12,9 +12,11 @@ test("alleen Drive-iconen en kopieën in .git/refs gaan weg, met back-up", () =>
   writeFileSync(join(heads, "main"), "abc"); writeFileSync(join(heads, "main (1)"), "abc");
   writeFileSync(join(heads, "desktop.ini"), icoon); writeFileSync(join(heads, "..", "desktop.ini"), "iets anders");
   writeFileSync(join(root, "repos", "a", "b", "desktop.ini"), icoon);
-  assert.equal(ruimOp(root), 2);
+  const los = join(root, "data", "meldingen", "git", "refs"); mkdirSync(los, { recursive: true }); writeFileSync(join(los, "desktop.ini"), icoon);
+  assert.equal(ruimOp(root), 3);
+  assert.ok(!existsSync(join(los, "desktop.ini")));
   assert.ok(existsSync(join(heads, "main")) && existsSync(join(heads, "..", "desktop.ini")) && existsSync(join(root, "repos", "a", "b", "desktop.ini")));
   assert.ok(!existsSync(join(heads, "main (1)")) && !existsSync(join(heads, "desktop.ini")));
-  assert.ok(existsSync(join(root, "data", "drive-iconen", new Date().toISOString().slice(0, 10), "a", "b", "git", "refs", "heads", "main (1)")));
+  assert.ok(existsSync(join(root, "data", "drive-iconen", new Date().toISOString().slice(0, 10), "repos", "a", "b", "git", "refs", "heads", "main (1)")));
   assert.equal(ruimOp(root), 0);
 });
