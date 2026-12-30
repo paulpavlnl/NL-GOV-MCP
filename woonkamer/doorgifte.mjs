@@ -1,0 +1,136 @@
+/**
+ * Doorgifte (30-12-2026): MCP-servers van anderen achter een geheim pad, voor clients die geen API-sleutel of
+ * Bearer-token kunnen meesturen (Gemini Enterprise: alleen OAuth of "Geen"). De proxy zet de sleutel er zelf bij.
+ *
+ *   /composio/mcp/<geheim>   -> https://connect.composio.dev/mcp   met x-consumer-api-key
+ *   /listardis/mcp/<geheim>  -> https://www.listardis.com/mcp      met Authorization: Bearer
+ *
+ * Het geheime pad is de enige toegangscontrole: wie het adres heeft, werkt met Pauls account.
+ * De paden maakt de proxy zelf aan in data/doorgifte.json; ander pad = ander adres (bestand aanpassen, proxy herstarten).
+ * Sleutels: secrets/composio.json ({ "key" }) en secrets/listardis.json of listardis/listardis.txt; per verzoek gelezen.
+ * Zolang de Composio-sleutel ontbreekt, kan die eenmalig worden ingevoerd op /composio/sleutel/<geheim>; daarna is die pagina dicht.
+ * Nooit loggen: pad, koppen of inhoud.
+ */
+import https from "node:https";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+const ROOT = process.env.MCP_ROOT || "C:\\mcp";
+const PADEN = join(ROOT, "data", "doorgifte.json");
+const COMPOSIO = join(ROOT, "secrets", "composio.json");
+const TIJD_MS = 10 * 60 * 1000;
+
+const json = (f) => { try { return JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return {}; } };
+
+function listardisToken() {
+  const j = json(join(ROOT, "secrets", "listardis.json"));
+  if (j.token) return j.token;
+  try { return readFileSync(join(ROOT, "listardis", "listardis.txt"), "utf8").trim().split(/\r?\n/)[1]?.trim(); } catch { return undefined; }
+}
+
+export const doelen = {
+  composio: { url: "https://connect.composio.dev/mcp", kop: () => { const k = json(COMPOSIO).key; return k && { "x-consumer-api-key": k }; } },
+  listardis: { url: "https://www.listardis.com/mcp", kop: () => { const t = listardisToken(); return t && { authorization: `Bearer ${t}` }; } },
+};
+
+/** De geheime paden; ontbrekende worden aangemaakt. Een bestaand maar onleesbaar bestand wordt nooit overschreven. */
+export function paden(bestand = PADEN) {
+  let p = {};
+  if (existsSync(bestand)) p = JSON.parse(readFileSync(bestand, "utf8"));
+  const mist = ["composio", "listardis", "sleutelpagina"].filter((k) => !/^[\w-]{32,}$/.test(p[k] || ""));
+  if (mist.length) {
+    for (const k of mist) p[k] = randomBytes(32).toString("hex");
+    mkdirSync(dirname(bestand), { recursive: true });
+    writeFileSync(bestand, JSON.stringify(p, null, 2));
+  }
+  return p;
+}
+
+const gelijk = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+
+/** { naam, soort: "mcp" | "sleutel" | "onbekend" } voor paden onder /composio en /listardis; anders undefined. */
+export function kies(url, p) {
+  const m = url.match(/^\/(composio|listardis)(?:[/?]|$)/);
+  if (!m) return undefined;
+  const d = url.split("?")[0].match(/^\/(composio|listardis)\/(mcp|sleutel)\/([\w-]+)\/?$/);
+  if (d?.[2] === "mcp" && gelijk(d[3], p[d[1]])) return { naam: d[1], soort: "mcp" };
+  if (d?.[1] === "composio" && d[2] === "sleutel" && gelijk(d[3], p.sleutelpagina)) return { naam: "composio", soort: "sleutel" };
+  return { naam: m[1], soort: "onbekend" };
+}
+
+// Alleen wat MCP nodig heeft gaat mee: geen cookies, adressen of aanmelding van de client.
+const HEEN = ["content-type", "content-length", "accept", "user-agent", "last-event-id"];
+export function koppenHeen(h, geheim) {
+  const uit = {};
+  for (const [k, v] of Object.entries(h)) if (HEEN.includes(k) || k.startsWith("mcp-")) uit[k] = v;
+  return { ...uit, ...geheim };
+}
+const WEG = new Set(["www-authenticate", "set-cookie", "connection", "keep-alive", "location", "strict-transport-security", "alt-svc"]);
+export const koppenTerug = (h) => Object.fromEntries(Object.entries(h).filter(([k]) => !WEG.has(k)));
+
+function fout(res, status, tekst) {
+  if (res.headersSent) return res.destroy();
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ error: tekst }));
+}
+
+export function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request) {
+  if (!["POST", "GET", "DELETE"].includes(req.method)) return fout(res, 405, "methode niet toegestaan");
+  const geheim = doel.kop();
+  if (!geheim) return fout(res, 503, `sleutel voor ${naam} ontbreekt`);
+  const uit = vraag(doel.url, { method: req.method, headers: koppenHeen(req.headers, geheim) }, (a) => {
+    // Een geweigerde sleutel is hier een fout van de proxy; 401 zou de client om OAuth laten vragen.
+    if (a.statusCode === 401 || (a.statusCode >= 300 && a.statusCode < 400)) { a.resume(); return fout(res, 502, `${naam} gaf ${a.statusCode}`); }
+    res.writeHead(a.statusCode || 502, koppenTerug(a.headers));
+    res.flushHeaders();
+    a.on("error", () => res.destroy());
+    a.pipe(res);
+  });
+  uit.setTimeout(TIJD_MS, () => uit.destroy(new Error("time-out")));
+  uit.on("error", (e) => fout(res, 502, `${naam} antwoordt niet (${e.code || e.message})`));
+  res.on("close", () => uit.destroy());
+  req.pipe(uit);
+}
+
+async function keur(key) {
+  const r = await fetch(doelen.composio.url, {
+    method: "POST", signal: AbortSignal.timeout(30_000),
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-consumer-api-key": key },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "woonkamer-doorgifte", version: "1" } } }),
+  });
+  return r.status === 200 && (await r.text()).includes('"serverInfo"');
+}
+
+/** Eenmalige invoer van de Composio-sleutel; de sleutel wordt eerst bij Composio beproefd en nooit teruggegeven. */
+export async function sleutelpagina(req, res, { bestand = COMPOSIO, keuren = keur } = {}) {
+  const toon = (status, inhoud) => {
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
+    res.end(`<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Composio-sleutel</title><body style="font:16px sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">${inhoud}`);
+  };
+  if (json(bestand).key) return toon(410, "<p>De sleutel is al opgeslagen. Deze pagina is gesloten.</p>");
+  const formulier = (melding = "") => `<h1>Composio-sleutel</h1>${melding}<form method="post"><p><input name="key" type="password" autocomplete="off" required style="width:100%;font:inherit;padding:.5rem"></p><p><button style="font:inherit;padding:.5rem 1rem">Opslaan</button></p></form>`;
+  if (req.method === "GET") return toon(200, formulier());
+  if (req.method !== "POST") return toon(405, "<p>Niet toegestaan.</p>");
+  let tekst = "";
+  for await (const d of req) { tekst += d; if (tekst.length > 4096) return toon(413, "<p>Te lang.</p>"); }
+  const key = (new URLSearchParams(tekst).get("key") || "").trim();
+  if (!/^[\x21-\x7e]{8,512}$/.test(key)) return toon(400, formulier("<p>Dit is geen geldige sleutel.</p>"));
+  let goed;
+  try { goed = await keuren(key); } catch { return toon(502, formulier("<p>Composio antwoordt niet. Probeer het opnieuw.</p>")); }
+  if (!goed) return toon(400, formulier("<p>Composio weigert deze sleutel.</p>"));
+  writeFileSync(bestand, JSON.stringify({ key }));
+  return toon(200, "<p>Opgeslagen. De koppeling met Composio werkt.</p>");
+}
+
+/** Behandelt een verzoek onder /composio of /listardis. Geeft false als het pad niet van de doorgifte is. */
+export function doorgifte(req, res, p) {
+  const k = kies(req.url || "/", p);
+  if (!k) return false;
+  const start = Date.now();
+  res.on("close", () => console.log(JSON.stringify({ t: new Date(start).toISOString(), m: req.method, route: `/${k.naam}`, doorgifte: k.soort, sessie: Boolean(req.headers["mcp-session-id"]), status: res.statusCode, ms: Date.now() - start })));
+  if (k.soort === "mcp") stuurDoor(req, res, k.naam);
+  else if (k.soort === "sleutel") sleutelpagina(req, res).catch(() => fout(res, 500, "mislukt"));
+  else fout(res, 404, "onbekende route");
+  return true;
+}
