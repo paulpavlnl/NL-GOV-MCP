@@ -16,6 +16,7 @@ woonkamer-pc (Windows, altijd aan). Claude.ai bereikt ze via Tailscale Funnel op
 | Alimentatie (connector: `alimentatie_berekenen`) | `https://<host>/alimentatie/mcp/<sleutel>`; de sleutel maakt de server zelf aan in `C:\mcp\data\alimentatie-mcp-sleutel.txt` (`MCP_KEY_FILE`). Geen NSSM-dienst maar geplande taak `AlimentatieConnector` van de aangemelde gebruiker (Excel via COM; LocalSystem heeft geen Office), met waakhond `AlimentatieWaakhond`; veld `taak` in `services.json` |
 | Zivver | `https://<host>/zivver/mcp/<sleutel>`; de sleutel maakt de dienst zelf aan in `C:\mcp\data\zivver-mcp-sleutel.txt` (`MCP_KEY_FILE`) |
 | Composio en LisTARDIS voor Gemini Enterprise (authenticatie "Geen") | `https://<host>/composio/mcp/<geheim>` en `https://<host>/listardis/mcp/<geheim>`; `doorgifte.mjs` in de proxy zet de sleutel erbij. De paden staan in `C:\mcp\data\doorgifte.json` |
+| DDS-mail, Workflowy, Garmin, Spraak voor Gemini Enterprise | `https://<host>/<route>/mcp/<sleutel>`: dezelfde sleutel als `?key=`, maar in het pad (`sleutelpad` in `proxy.mjs`); Gemini roept adressen met `?key=` niet aan. MijnRvR kent beide vormen zelf |
 | WhatsApp, OneNote | `https://<host>/whatsapp/...`, `https://<host>/onenote/...` (via `secrets/services.local.json`) |
 
 De ingevulde URL's staan na de installatie in `C:\mcp\secrets\urls.txt` (`node woonkamer.mjs status`).

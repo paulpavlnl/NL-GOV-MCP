@@ -19,6 +19,14 @@ const routes = services.filter((s) => s.route);
 // Een fout in de doorgifte mag de eigen servers nooit raken.
 let doorgiftePaden;
 
+// Deze servers kennen de sleutel alleen als ?key=. Gemini Enterprise doet op zo'n adres geen enkel verzoek (30-12-2026),
+// daarom mag de sleutel ook in het pad: /garmin/mcp/<sleutel> gaat als /mcp?key=<sleutel> naar de server, die hem controleert.
+const SLEUTEL_ALS_QUERY = new Set(["/mail", "/workflowy", "/garmin", "/spraak"]);
+export function sleutelpad(route, pad) {
+  const m = SLEUTEL_ALS_QUERY.has(route) && pad.match(/^\/mcp\/([\w%.~-]+)\/?$/);
+  return m ? `/mcp?key=${m[1]}` : pad;
+}
+
 /** Welke server en welk pad daar: { s, pad } of undefined. */
 export function kiesRoute(url) {
   const wk = url.match(/^\/\.well-known\/([^/?]+)(\/[^?]*)?(\?.*)?$/);
@@ -29,7 +37,7 @@ export function kiesRoute(url) {
   const s = routes.find((r) => url === r.route || url.startsWith(`${r.route}/`) || url.startsWith(`${r.route}?`));
   if (!s) return undefined;
   const rest = url.slice(s.route.length);
-  return { s, pad: rest.startsWith("/") ? rest : `/${rest}` };
+  return { s, pad: sleutelpad(s.route, rest.startsWith("/") ? rest : `/${rest}`) };
 }
 
 const server = http.createServer(async (req, res) => {
