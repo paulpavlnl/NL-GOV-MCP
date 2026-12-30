@@ -54,13 +54,13 @@ const gelijk = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return 
 
 /** { naam, soort: "mcp" | "sleutel" | "aanmelden" | "terug" | "onbekend" } voor paden onder /composio, /listardis en /tipuapp; anders undefined. */
 export function kies(url, p) {
+  if (/^\/callback\?/.test(url)) return { naam: "tipuapp", soort: "terug" };
   const m = url.match(/^\/(composio|listardis|tipuapp)(?:[/?]|$)/);
   if (!m) return undefined;
   const d = url.split("?")[0].match(/^\/(composio|listardis|tipuapp)\/(mcp|sleutel|aanmelden)\/([\w-]+)\/?$/);
   if (d?.[2] === "mcp" && gelijk(d[3], p[d[1]])) return { naam: d[1], soort: "mcp" };
   if (d?.[1] === "composio" && d[2] === "sleutel" && gelijk(d[3], p.sleutelpagina)) return { naam: "composio", soort: "sleutel" };
   if (d?.[1] === "tipuapp" && d[2] === "aanmelden" && gelijk(d[3], p.tipuapp_aanmelden)) return { naam: "tipuapp", soort: "aanmelden" };
-  if (/^\/tipuapp\/terug\?/.test(url)) return { naam: "tipuapp", soort: "terug" };
   return { naam: m[1], soort: "onbekend" };
 }
 

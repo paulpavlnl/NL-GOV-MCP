@@ -15,7 +15,7 @@ test("alleen het juiste aanmeldpad", () => {
   const p = { composio: "a".repeat(64), listardis: "b".repeat(64), sleutelpagina: "c".repeat(64), tipuapp: "d".repeat(64), tipuapp_aanmelden: "e".repeat(64) };
   assert.equal(kies(`/tipuapp/mcp/${p.tipuapp}`, p).soort, "mcp");
   assert.equal(kies(`/tipuapp/aanmelden/${p.tipuapp_aanmelden}`, p).soort, "aanmelden");
-  assert.equal(kies("/tipuapp/terug?code=1&state=2", p).soort, "terug");
+  assert.equal(kies("/callback?code=1&state=2", p).soort, "terug");
   for (const u of [`/tipuapp/mcp/${p.tipuapp_aanmelden}`, `/tipuapp/aanmelden/${p.tipuapp}`, `/tipuapp/sleutel/${p.sleutelpagina}`, `/listardis/aanmelden/${p.tipuapp_aanmelden}`, "/tipuapp"]) assert.equal(kies(u, p).soort, "onbekend", u);
 });
 
@@ -35,21 +35,23 @@ test("aanmelden, doorsturen, verversen en intrekken", async (t) => {
   });
   const bestand = join(mkdtempSync(join(tmpdir(), "tipuapp-")), "tipuapp.json");
   const doel = maakTipuapp({ bestand, basis: tipu.basis });
-  const proxy = await luister((q, r) => (q.url.startsWith("/a") ? doel.aanmelden(q, r) : q.url.startsWith("/tipuapp/terug") ? doel.terug(q, r) : stuurDoor(q, r, "tipuapp", doel, http.request)));
+  const proxy = await luister((q, r) => (q.url.startsWith("/a") ? doel.aanmelden(q, r) : q.url.startsWith("/callback") ? doel.terug(q, r) : stuurDoor(q, r, "tipuapp", doel, http.request)));
   t.after(() => { tipu.s.close(); proxy.s.close(); });
   const roep = () => fetch(`${proxy.basis}/mcp`, { method: "POST", body: "{}" });
 
   assert.equal((await roep()).status, 503);
-  const start = await fetch(`${proxy.basis}/a`, { redirect: "manual" });
-  assert.equal(start.status, 302);
-  const q = new URL(start.headers.get("location")).searchParams;
+  const start = await fetch(`${proxy.basis}/a`);
+  assert.equal(start.status, 200);
+  const q = new URL((await start.text()).match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&")).searchParams;
   uitdaging = q.get("code_challenge");
-  assert.match(q.get("redirect_uri"), /^https:.*\/tipuapp\/terug$/);
-  assert.equal((await fetch(`${proxy.basis}/tipuapp/terug?code=x&state=fout`)).status, 400);
-  const klaar = await fetch(`${proxy.basis}/tipuapp/terug?code=x&state=${q.get("state")}`);
+  assert.match(q.get("redirect_uri"), /^http:\/\/localhost:\d+\/callback$/);
+  assert.equal((await fetch(`${proxy.basis}/callback?code=x&state=fout`)).status, 400);
+  const plak = (adres) => fetch(`${proxy.basis}/a`, { method: "POST", body: new URLSearchParams({ adres }) });
+  assert.equal((await plak(`https://elders.example/callback?code=x&state=${q.get("state")}`)).status, 400);
+  const klaar = await plak(`${q.get("redirect_uri")}?code=x&state=${q.get("state")}`);
   assert.equal(klaar.status, 200);
   assert.ok(!(await klaar.text()).includes("t1"));
-  assert.equal((await fetch(`${proxy.basis}/tipuapp/terug?code=x&state=${q.get("state")}`)).status, 400);
+  assert.equal((await fetch(`${proxy.basis}/callback?code=x&state=${q.get("state")}`)).status, 400);
   assert.equal((await fetch(`${proxy.basis}/a`, { redirect: "manual" })).status, 410);
   assert.deepEqual(await (await roep()).json(), { ok: "{}" });
 
@@ -64,5 +66,5 @@ test("aanmelden, doorsturen, verversen en intrekken", async (t) => {
   ingetrokken = true; geldig = "weg";
   assert.equal((await roep()).status, 502);
   assert.equal((await roep()).status, 503);
-  assert.equal((await fetch(`${proxy.basis}/a`, { redirect: "manual" })).status, 302);
+  assert.equal((await fetch(`${proxy.basis}/a`)).status, 200);
 });
