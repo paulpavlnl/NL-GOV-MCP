@@ -212,6 +212,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (opdracht === "run") run(kies[0] ?? (console.error("Onbekende server."), process.exit(2)));
   else if (opdracht === "setup") process.exitCode = kies.map(setup).every(Boolean) ? 0 : 1;
   else if (opdracht === "update") {
+    // Google Drive zet map-iconen in .git/refs, waarna elke fetch faalt.
+    try { (await import("./drive-iconen.mjs")).ruimOp(ROOT, log); } catch (e) { log(`drive-iconen: ${e.message}`); }
     process.exitCode = kies.map(bijwerken).every(Boolean) ? 0 : 1;
     // Berichten uit de GitHub-workflows naar LisTARDIS; een fout hier raakt het bijwerken niet.
     if (!namen.length) try { await (await import("./meldingen.mjs")).verwerk({ root: ROOT, log }); } catch (e) { log(`meldingen: ${e.message}`); }
