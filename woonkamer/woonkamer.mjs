@@ -14,7 +14,7 @@
  * zonder "repo"; hun code staat al in repos/<naam>. Dat bestand blijft buiten git, dus een update wist het niet.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,6 +63,14 @@ export function omgeving(s, basis = process.env) {
 }
 
 const venvPy = (s) => join(repoDir(s), ".venv", WIN ? "Scripts" : "bin", WIN ? "python.exe" : "python");
+const metPython = (s) => JSON.stringify([s.start, s.install]).includes("{venvpy}");
+/** Nieuwe Python-omgeving meteen buiten C:\mcp, met een junction: Google Drive zet er anders desktop.ini in en breekt elke start. */
+function omgevingBuitenDrive(s) {
+  const link = join(repoDir(s), ".venv"), doel = join(process.env.ProgramData || "C:\\ProgramData", "mcp-omgevingen", s.name);
+  if (!WIN || !metPython(s) || existsSync(link) || existsSync(doel)) return;
+  mkdirSync(doel, { recursive: true });
+  symlinkSync(doel, link, "junction");
+}
 const bevel = (s, cmd) => cmd.replaceAll("{venvpy}", `"${venvPy(s)}"`);
 
 function git(dir, args, timeout = 120_000) {
@@ -110,6 +118,7 @@ export function setup(s) {
     log(`${s.name}: clonen ${s.repo} (${s.branch})`);
     if (git(join(ROOT, "repos"), ["clone", "--branch", s.branch, s.repo, s.name], 600_000) === null) return log(`${s.name}: clonen mislukt`), false;
   }
+  omgevingBuitenDrive(s);
   return stappen(s, [...s.install, ...s.build]);
 }
 
@@ -209,7 +218,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [opdracht, ...namen] = process.argv.slice(2);
   const kies = namen.length ? services.filter((s) => namen.includes(s.name)) : services;
   mkdirSync(join(ROOT, "secrets"), { recursive: true });
-  if (opdracht === "run") run(kies[0] ?? (console.error("Onbekende server."), process.exit(2)));
+  if (opdracht === "run") {
+    // Vangnet: ook na het opstarten van de pc mag een desktop.ini van Drive de start niet breken.
+    if (kies[0] && metPython(kies[0])) try { (await import("./drive-iconen.mjs")).ruimVoorStart(ROOT, join(repoDir(kies[0]), ".venv"), log); } catch (e) { log(`drive-iconen: ${e.message}`); }
+    run(kies[0] ?? (console.error("Onbekende server."), process.exit(2)));
+  }
   else if (opdracht === "setup") process.exitCode = kies.map(setup).every(Boolean) ? 0 : 1;
   else if (opdracht === "update") {
     // Google Drive zet map-iconen in .git/refs, waarna elke fetch faalt.
