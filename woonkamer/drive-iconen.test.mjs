@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ruimOp } from "./drive-iconen.mjs";
+import { ruimOp, ruimVoorStart } from "./drive-iconen.mjs";
 
 test("alleen Drive-iconen en kopieën in .git/refs gaan weg, met back-up", () => {
   const root = mkdtempSync(join(tmpdir(), "iconen-")), heads = join(root, "repos", "a", "b", ".git", "refs", "heads");
@@ -35,4 +35,16 @@ test("desktop.ini van Drive gaat uit een .venv, pakketbestanden blijven", () => 
   assert.equal(ruimOp(root), 1);
   assert.ok(!existsSync(join(schemas, "desktop.ini")));
   for (const pad of [join(schemas, "metaschema.json"), join(schemas, "data (1)"), join(venv, "desktop.ini"), join(root, "repos", "a", "desktop.ini")]) assert.ok(existsSync(pad), pad);
+});
+
+test("vlak voor de start: eigen omgeving en uv-python, maar niet achter een koppeling", () => {
+  const root = mkdtempSync(join(tmpdir(), "start-")), icoon = "GoogleDriveFS.exe";
+  const a = join(root, "repos", "a", ".venv"), b = join(root, "repos", "b", ".venv"), buiten = join(root, "buiten"), uv = join(root, "data", "uv-python");
+  for (const map of [a, buiten, uv, join(root, "repos", "b")]) mkdirSync(map, { recursive: true });
+  for (const map of [a, buiten, uv]) writeFileSync(join(map, "desktop.ini"), icoon);
+  symlinkSync(buiten, b, "junction");
+  assert.equal(ruimVoorStart(root, b), 1); // alleen uv-python
+  assert.equal(ruimVoorStart(root, a), 1);
+  assert.equal(ruimVoorStart(root, join(root, "repos", "c", ".venv")), 0);
+  assert.ok(existsSync(join(buiten, "desktop.ini")) && !existsSync(join(a, "desktop.ini")));
 });
