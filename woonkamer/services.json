@@ -249,5 +249,27 @@
       "DATA_MAP": "${ROOT}/data/portaal",
       "MCP_KEY_FILE": "${ROOT}/data/portaal/mcp-sleutel.txt"
     }
+  },
+  {
+    "name": "wf-centraal",
+    "titel": "WF-centraal (connector WF-centraal: uitsluitend Workflowy)",
+    "repo": "https://github.com/paulpavlnl/wf-centraal",
+    "branch": "main",
+    "port": 3116,
+    "route": "/wf-centraal",
+    "health": "/healthz",
+    "mcpPad": "/mcp",
+    "install": [
+      "npm ci --no-audit --no-fund"
+    ],
+    "build": [],
+    "start": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "3116",
+      "MCP_KEY_FILE": "${ROOT}/data/wf-centraal-mcp-sleutel.txt"
+    }
   }
 ]

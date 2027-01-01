@@ -12,3 +12,4 @@ een script dus nooit geheimen uit `C:\mcp\secrets` afdrukken.
 - `dossier-inlezen.mjs <tellen|direct|goedkoop|stand> <mapnaam in base64url> [proef]`: dossier inlezen via de API (repo workflowy-mcp) voor een sessie zonder de tool `dossier_inlezen`.
 - `herstel-kopie.ps1 <draai|controle|taak>`: herstelkopie van de hele Claude-inrichting in OneDrive (`woonkamer/herstel`).
 - `dienst-toevoegen.ps1 <naam>`: maakt de NSSM-dienst `mcp-<naam>` voor een server die al in `services.json` staat en gekloond en gebouwd is; bestaande diensten blijven ongemoeid.
+- `wf-centraal-geheim.mjs`: zet de Workflowy-API-sleutel uit `secrets\workflowy.json` in `secrets\wf-centraal.json` (dienst `mcp-wf-centraal`); drukt alleen ja of nee af.
