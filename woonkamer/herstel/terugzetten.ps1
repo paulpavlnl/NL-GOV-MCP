@@ -110,6 +110,7 @@ Stap 'Onderdelen die install.ps1 niet bouwt'
 $env:PLAYWRIGHT_BROWSERS_PATH = "$Root\data\ms-playwright"
 foreach ($m in 'eboekhouden', 'rvr') { Push-Location "$Root\repos\$m"; npx --no-install playwright install chromium; Pop-Location }
 foreach ($m in 'onenote', 'spraak\opname', 'whatsapp\mcp-lokaal\gateway', 'whatsapp\mcp-lokaal\whatsapp-connector') { Push-Location "$Root\repos\$m"; npm install --no-audit --no-fund | Out-Null; Pop-Location }
+$env:UV_PYTHON_INSTALL_DIR = "$Root\data\uv-python"
 foreach ($m in 'whatsapp-mcp', 'whatsapp-mcp-2') { Push-Location "$Root\repos\whatsapp\$m\whatsapp-mcp-server"; uv sync --frozen --no-install-project; Pop-Location }
 
 Stap 'Overige diensten (WhatsApp-bridges)'
@@ -123,6 +124,14 @@ foreach ($d in Get-Content "$Root\herstel\windows\nssm.json" -Raw -Encoding UTF8
   nssm set $d.Naam Start SERVICE_AUTO_START | Out-Null
   nssm start $d.Naam | Out-Null
   Write-Host "  $($d.Naam)"
+}
+
+# Google Drive zet desktop.ini in elke map onder C:\mcp (dan start geen Python-server meer) en blijft open logs uploaden. Daarom staan
+# omgevingen en logs in C:\ProgramData, met een koppeling op de oude plek. Vóór de geplande taken: die gebruiken de omgevingen ook.
+Stap 'Python-omgevingen en logs buiten Google Drive'
+foreach ($x in 'omgevingen-buiten-drive.ps1', 'logs-buiten-drive.ps1') {
+  & powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\repos\nlgov\woonkamer\beheer\$x" doe
+  if ($LASTEXITCODE -ne 0) { Write-Warning "$x is niet helemaal gelukt (zie hierboven); opnieuw: node $Root\repos\nlgov\woonkamer\beheer.mjs vraag script $x doe" }
 }
 
 Stap 'Geplande taken'

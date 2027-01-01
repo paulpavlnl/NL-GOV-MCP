@@ -67,9 +67,10 @@ const metPython = (s) => JSON.stringify([s.start, s.install]).includes("{venvpy}
 /** Nieuwe Python-omgeving meteen buiten C:\mcp, met een junction: Google Drive zet er anders desktop.ini in en breekt elke start. */
 function omgevingBuitenDrive(s) {
   const link = join(repoDir(s), ".venv"), doel = join(process.env.ProgramData || "C:\\ProgramData", "mcp-omgevingen", s.name);
-  if (!WIN || !metPython(s) || existsSync(link) || existsSync(doel)) return;
+  if (!WIN || !metPython(s) || existsSync(link)) return;
+  // Is alleen de koppeling weg, dan dezelfde omgeving weer koppelen; is alleen het doel weg, dan is de koppeling hierna weer geldig.
   mkdirSync(doel, { recursive: true });
-  symlinkSync(doel, link, "junction");
+  if (!existsSync(link)) symlinkSync(doel, link, "junction");
 }
 const bevel = (s, cmd) => cmd.replaceAll("{venvpy}", `"${venvPy(s)}"`);
 
@@ -113,7 +114,11 @@ export const zonderHerstart = (f) => /\.(md|txt)$/i.test(f) || /^(docs|tests|\.g
 export function setup(s) {
   const dir = repoDir(s);
   mkdirSync(join(ROOT, "repos"), { recursive: true });
-  if (!s.repo) return existsSync(dir) ? stappen(s, [...s.install, ...s.build]) : (log(`${s.name}: ${dir} ontbreekt`), false);
+  if (!s.repo) {
+    if (!existsSync(dir)) return log(`${s.name}: ${dir} ontbreekt`), false;
+    omgevingBuitenDrive(s);
+    return stappen(s, [...s.install, ...s.build]);
+  }
   if (!existsSync(join(dir, ".git"))) {
     log(`${s.name}: clonen ${s.repo} (${s.branch})`);
     if (git(join(ROOT, "repos"), ["clone", "--branch", s.branch, s.repo, s.name], 600_000) === null) return log(`${s.name}: clonen mislukt`), false;
@@ -221,6 +226,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (opdracht === "run") {
     // Vangnet: ook na het opstarten van de pc mag een desktop.ini van Drive de start niet breken.
     if (kies[0] && metPython(kies[0])) try { (await import("./drive-iconen.mjs")).ruimVoorStart(ROOT, join(repoDir(kies[0]), ".venv"), log); } catch (e) { log(`drive-iconen: ${e.message}`); }
+    // Omgeving of koppeling weg (bijv. map in ProgramData gewist): opnieuw opbouwen in plaats van elke 10 s mislukken.
+    if (kies[0] && metPython(kies[0]) && !existsSync(venvPy(kies[0]))) { log(`${kies[0].name}: Python-omgeving ontbreekt, opnieuw opbouwen`); setup(kies[0]); }
     run(kies[0] ?? (console.error("Onbekende server."), process.exit(2)));
   }
   else if (opdracht === "setup") process.exitCode = kies.map(setup).every(Boolean) ? 0 : 1;
