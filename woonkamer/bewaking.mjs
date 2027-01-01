@@ -67,6 +67,7 @@ export const ROUTES = {
   "/alimentatie": ["/healthz", null], // geplande taak AlimentatieConnector met eigen waakhond: alleen alarm
   "/zivver": ["/healthz", "mcp-zivver"],
   "/portaal": ["/health", "mcp-portaal"],
+  "/wf-centraal": ["/healthz", "mcp-wf-centraal"],
 };
 
 /** WhatsApp-bridges: naam, poort en map (de sleutel voor de bridge staat in store/.bridge-token). */
