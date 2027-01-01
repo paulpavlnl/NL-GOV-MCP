@@ -35,6 +35,7 @@ Laat dit door Claude Code op de nieuwe pc doen, met de opdracht: "Lees HERSTEL.m
 Wat dan nog misgaat:
 - **WhatsApp** `logged_out`: opnieuw koppelen met de QR-code (`C:\mcp\CLAUDE.md`, "WhatsApp opnieuw koppelen"). Draai nooit de oude en de nieuwe pc tegelijk met dezelfde koppeling.
 - **Mail** weigert: opnieuw aanmelden met de tool `mail_aanmelden` (paul, hotmail) of een app-wachtwoord (pavl, gmail).
+- **Zivver** is niet ingelogd: het bewaarde wachtwoord is alleen op de oude pc te lezen; eenmalig `repos\zivver\scripts\zivver-inloggen.ps1`.
 - **GitHub** weigert: het token in `secrets\git-credentials` is verlopen; één keer `git clone` van een eigen repo met aanmelden in de browser, daarna `install.ps1` opnieuw.
 - **Connector in claude.ai** geeft niets terwijl de server goed is: adres vergelijken met `CONNECTOR-ADRESSEN.md`.
 - **Oude pc bestaat nog:** eerst daar de diensten stoppen.
@@ -45,7 +46,9 @@ Alleen één onderdeel kwijt (map gewist, instelling stuk)? Haal dat ene bestand
 
 {{INHOUD}}
 
-Niet in de kopie, met opzet: programma's en modellen die opnieuw te downloaden zijn, WhatsApp-media (Google Drive), geluidsopnames, logs en de aanmelding van Claude zelf.
+Python-omgevingen staan in `C:\ProgramData\mcp-omgevingen` en logs in `C:\ProgramData\mcp-logs`, met een koppeling (junction) op de oude plek in `C:\mcp`; `terugzetten.ps1` bouwt de omgevingen opnieuw op en maakt de koppelingen. Adressen en paden blijven gelijk.
+
+Niet in de kopie, met opzet: Python-omgevingen, programma's en modellen die opnieuw te downloaden zijn, WhatsApp-media (Google Drive), geluidsopnames, logs en de aanmelding van Claude zelf.
 
 ## MCP-servers
 
