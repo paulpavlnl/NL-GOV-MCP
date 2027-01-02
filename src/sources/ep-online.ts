@@ -15,6 +15,9 @@ const EP_ONLINE_BASE = "https://public.ep-online.nl/api/v5";
 /** Publieke register-website (canonical fallback-link per label). */
 const EP_ONLINE_SITE = "https://www.ep-online.nl";
 
+/** FORK (docs/FORK.md): one long attempt; with the default 10 s every request with a valid key timed out (02-01-2027). */
+const EP_ONLINE_VERZOEK = { timeoutMs: 60_000, retries: 0 } as const;
+
 /** Ruwe upstream-vorm (PandEnergielabelV5, PascalCase). Alles optioneel + defensief. */
 interface EpLabelRaw {
   Energieklasse?: string;
@@ -217,6 +220,7 @@ export class EpOnlineSource {
       query,
       headers,
       connector: "ep_online",
+      ...EP_ONLINE_VERZOEK, // FORK (docs/FORK.md)
     });
 
     const labels = asLabels(data);

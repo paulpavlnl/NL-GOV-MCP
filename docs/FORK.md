@@ -233,3 +233,7 @@ Regels voor eigen code, om conflicten klein te houden: nieuwe functionaliteit in
 Lokaal testen op de woonkamer-pc: `gehoord-oauth.json` in de repomap laat de Gehoord-tests (die zonder sleutel verwachten) falen; draai de suite met `GEHOORD_OAUTH_FILE=C:/bestaat-niet.json`. `tests/http-transports.test.ts` (gelijktijdige verzoeken) kan onder volle last op de time-out van 5 s vallen; los slaagt hij.
 
 Merge 443765d: conflicten opgelost met behoud van `retryDelaysMs`, `dispatcher` en `buitenCircuit` in `src/utils/http.ts` (naast upstream `callerBudget`; `buitenCircuit` ook bij de nieuwe circuit-hercontrole), eigen `getByEcli` en `rechtspraak_get_by_ecli`, de LiDO-tools en de BAG-sleutelmelding. Upstream `fallback()` van Rechtspraak vervalt. `src/fork/hallucinatie.ts`: een te lang argument gaat eerst naar de upstream lengtebewaking, een ontbrekende verplichte parameter heet nu `invalid_input`.
+
+## Wachttijd EP-Online (02-01-2027)
+
+`ep_online_energielabel` wacht 60 s op één poging (`EP_ONLINE_VERZOEK` in `src/sources/ep-online.ts`) in plaats van drie pogingen van 10 s. Aanleiding: aanvragen met een geldige sleutel kregen op 02-01-2027 binnen 10 s geen antwoord, terwijl `/Ping` en een aanvraag met een foute sleutel (401) binnen 0,3 s antwoordden. Geen herhaling, anders duurt één aanroep tot 3 minuten. Test: `tests/fork-ep-online.test.ts`.
