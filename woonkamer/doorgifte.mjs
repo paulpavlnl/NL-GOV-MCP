@@ -90,12 +90,12 @@ const NIET = new Set(["create_node_with_transmogrifier", "create_reference"]);
 let volgnr = 0;
 
 /** Nummers die hier zijn uitgegeven en nog niet in LisTARDIS bestaan; bewaard, zodat ze na een herstart nog kloppen. */
-const EIGEN = join(ROOT, "data", "doorgifte-rij.json");
-export const eigen = new Set(Array.isArray(json(EIGEN)) ? json(EIGEN) : []);
-function onthoud(k) {
+const EIGEN = (root) => join(root, "data", "doorgifte-rij.json");
+export const eigen = new Set(Array.isArray(json(EIGEN(ROOT))) ? json(EIGEN(ROOT)) : []);
+function onthoud(k, root) {
   eigen.add(k);
   while (eigen.size > 2000) eigen.delete(eigen.values().next().value);
-  try { mkdirSync(dirname(EIGEN), { recursive: true }); writeFileSync(EIGEN, JSON.stringify([...eigen])); } catch { /* dan alleen tot de herstart */ }
+  try { mkdirSync(join(root, "data"), { recursive: true }); writeFileSync(EIGEN(root), JSON.stringify([...eigen])); } catch { /* dan alleen tot de herstart */ }
 }
 const NUMMER = /(?<!nieuw:)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const metNieuw = (x) => JSON.parse(JSON.stringify(x).replace(NUMMER, (i) => (eigen.has(i) ? `nieuw:${i}` : i)));
@@ -134,13 +134,13 @@ export function verzegel(tekst, pem = readFileSync(new URL("./meld-openbaar.pem"
 }
 
 /** Schrijfaanroep klaarzetten; true als het verzoek hier is beantwoord. */
-export async function naarRij(tekst, res, zet = zetOpTak) {
+export async function naarRij(tekst, res, zet = zetOpTak, root = ROOT) {
   let b;
   try { b = JSON.parse(tekst); } catch { return false; }
   const k = randomUUID(), r = rijRegel(b, k), niet = NIET.has(b?.params?.name);
   if (!r && !niet && !(Array.isArray(b) && b.some((x) => rijRegel(x, k)))) return false;
   const klaar = r ? await zet(`rij-${k}`, verzegel(JSON.stringify({ rij: r, tijd: r.sinds }))) : { ok: false, fout: niet ? "gebruik create_node" : "één aanroep per verzoek" };
-  if (klaar.ok && r.tool === "create_node") { onthoud(k); startOpdracht(r); }
+  if (klaar.ok && r.tool === "create_node") { onthoud(k, root); startOpdracht(r, root); }
   const id = b?.params?.arguments?.nodeId ?? k;
   const uit = { ok: true, node: { id, sourceId: id }, uitleg: "Staat in de database van het Portaal en komt binnen enkele uren in LisTARDIS. Dit nummer is te gebruiken als parentId of nodeId in een volgende wijziging." };
   res.writeHead(200, { "Content-Type": "application/json" });
@@ -148,7 +148,7 @@ export async function naarRij(tekst, res, zet = zetOpTak) {
   return true;
 }
 
-export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request, zet = zetOpTak) {
+export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request, zet = zetOpTak, root = ROOT) {
   if (!["POST", "GET", "DELETE"].includes(req.method)) return fout(res, 405, "methode niet toegestaan");
   let geheim;
   try { geheim = await doel.kop(); } catch (e) { return fout(res, 502, `${naam} antwoordt niet (${e.code || e.name})`); }
@@ -158,7 +158,7 @@ export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = htt
     const delen = []; let n = 0;
     for await (const d of req) { delen.push(d); if ((n += d.length) > 30e6) return fout(res, 413, "te groot"); }
     inhoud = Buffer.concat(delen);
-    if (await naarRij(inhoud.toString("utf8"), res, zet)) return;
+    if (await naarRij(inhoud.toString("utf8"), res, zet, root)) return;
   }
   const uit = vraag(doel.url, { method: req.method, headers: koppenHeen(req.headers, geheim) }, (a) => {
     // Een geweigerde sleutel is hier een fout van de proxy; 401 zou de client om OAuth laten vragen.
