@@ -34,7 +34,6 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { meldListardis } from "../scripts/meld-listardis.mjs";
-import { instellingen as listardis } from "./meldingen.mjs";
 
 const ROOT = process.env.MCP_ROOT || "C:\\mcp";
 const HOST = process.env.WOONKAMER_HOST || "woonkamer.tail122f37.ts.net";
@@ -252,11 +251,11 @@ async function testAdapters() {
 /** Vaste slotzin bij elke storing die naar Claude gaat (Paul, 02-01-2027: één melding als iets niet lukt). */
 export const MELD_PAUL = "Lukt het herstel niet, stuur Paul dan één korte pushmelding (tool PushNotification, onder 200 tekens, gewone taal: wat werkt niet, heeft hij er last van) en zet dezelfde tekst in het gesprek; zonder vraag of kaart en niet in LisTARDIS. Lukt het wel, meld dan niets.";
 
-/** Storing naar Claude (projecttaak); lukt dat niet, dan naar de LisTARDIS-Inbox. Geeft { ok, route, fout? }; gooit nooit. */
-export async function meldClaude({ titel, notitie }, { vuurFn = vuur, meldFn = meldListardis, inst = () => listardis(ROOT) } = {}) {
+/** Storing naar Claude (projecttaak); lukt dat niet, dan naar de LisTARDIS-Inbox (via de database van het Portaal). Geeft { ok, route, fout? }; gooit nooit. */
+export async function meldClaude({ titel, notitie }, { vuurFn = vuur, meldFn = meldListardis } = {}) {
   try { await vuurFn(`${titel}. ${notitie} ${MELD_PAUL}`); return { ok: true, route: "Claude-taak" }; }
   catch (e) {
-    const m = await meldFn({ titel, notitie, instellingen: inst() });
+    const m = await meldFn({ titel, notitie });
     return { ok: m.ok, route: "LisTARDIS", fout: m.ok ? undefined : `${String(e.message).slice(0, 80)}; ${m.fout}` };
   }
 }
@@ -406,7 +405,7 @@ async function main() {
       : `Spraak, mapverwerking loopt weer sinds ${tijd(nu())} (haperde vanaf ${tijd(sp.storing_sinds)}). Geen actie nodig.`;
     if (doe) {
       try { await vuur(tekst); log(`spraak ${spStap} gemeld`); }
-      catch (e) { const m = await meldListardis({ titel: tekst.slice(0, 120), notitie: tekst, instellingen: listardis(ROOT) }); log(`spraak ${spStap}: taak mislukt (${String(e.message).slice(0, 80)}), LisTARDIS ${m.ok ? "gelukt" : `mislukt: ${m.fout}`}`); }
+      catch (e) { const m = await meldListardis({ titel: tekst.slice(0, 120), notitie: tekst }); log(`spraak ${spStap}: taak mislukt (${String(e.message).slice(0, 80)}), LisTARDIS ${m.ok ? "gelukt" : `mislukt: ${m.fout}`}`); }
       if (spStap === "alarm") sp.alarm_om = nu();
     } else log(`zou spraak ${spStap} melden: ${tekst}`);
   }
