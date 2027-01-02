@@ -121,3 +121,31 @@ uit die een gewone gebruiker (en dus een Claude-sessie) in een wachtrij zet. Gee
 `C:\mcp\data\beheer\opdrachten`, uitkomsten `C:\mcp\data\beheer\uitkomst` (7 dagen), log `C:\mcp\logs\beheer.log`,
 laatste ronde in `C:\ProgramData\mcp-beheer\hartslag.txt`. Uit: bestand `C:\mcp\data\beheer\uit`. Een wijziging in
 `beheer.mjs` werkt vanaf de volgende minuut. Weghalen: `Unregister-ScheduledTask 'MCP beheer'` (als beheerder).
+
+## Samenvoegen alleen met geslaagde tests (`hooks/merge-tests.mjs`)
+
+Hook voor Claude Code op de pc. Hij onthoudt per repo de uitslag van elk testcommando (`npm test`, `node --test`, vitest,
+jest, pytest, unittest) en weigert het samenvoegen van een PR (`gh pr merge`, `PUT …/pulls/N/merge` via curl,
+PowerShell, een script in de opdracht of een los script zoals `node pr.mjs merge 8`, of een merge-tool van een
+GitHub-koppeling) als:
+
+- de laatste testuitslag van die repo fouten had (opheffen: herstellen en de tests opnieuw draaien);
+- testen en samenvoegen in één commando staan, want dan is de uitslag nog niet gelezen;
+- een controle of losse stap (ook met `continue-on-error`) op de laatste commit van de PR bij GitHub is mislukt; dit
+  kan alleen als repo en nummer uit de opdracht te halen zijn.
+
+Zonder testuitslag gaat de PR gewoon door, en een fout in de hook zelf houdt niets tegen. Alleen de laatste uitslag telt:
+draai dus de hele testset, niet alleen het herstelde bestand. Samenvoegen op github.com zelf of een lokale `git merge` met
+`git push` ziet de hook niet. Uitslagen en `hook.log` staan in `%USERPROFILE%\.claude\testuitslag` (anders: `TESTUITSLAG_MAP`).
+
+Registreren in `%USERPROFILE%\.claude\settings.json`, naast bestaande hooks:
+
+```json
+"hooks": {
+  "PreToolUse": [{ "matcher": "Bash|PowerShell|mcp__.*merge_pull_request", "hooks": [{ "type": "command", "command": "node C:/mcp/repos/nlgov/woonkamer/hooks/merge-tests.mjs", "timeout": 40 }] }],
+  "PostToolUse": [{ "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "node C:/mcp/repos/nlgov/woonkamer/hooks/merge-tests.mjs", "timeout": 20 }] }],
+  "PostToolUseFailure": [{ "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "node C:/mcp/repos/nlgov/woonkamer/hooks/merge-tests.mjs", "timeout": 20 }] }]
+}
+```
+
+Uitzetten: deze drie regels weghalen.
