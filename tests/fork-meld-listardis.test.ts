@@ -29,6 +29,13 @@ describe("meld-listardis (FORK)", () => {
     expect(JSON.parse(git(kaal, "show", `meldingen:meldingen/${r.id}.json`))).toMatchObject({ titel: "⚠️ CI mislukt", notitie: "Run x" });
   });
 
+  it("maakt de tak als die nog niet bestaat", async () => {
+    const kaal = mkdtempSync(join(tmpdir(), "meldleeg-")); git(kaal, "init", "--bare", "--quiet");
+    const r = await meldListardis({ titel: "eerste", repo: `file://${kaal}`, pogingen: 1 });
+    expect(r.ok).toBe(true);
+    expect(bestanden(kaal)).toEqual([`meldingen/${r.id}.json`]);
+  });
+
   it("geen verbinding: niet ok, gooit niet, toont geen inloggegevens", async () => {
     const r = await meldListardis({ titel: "x", repo: "https://u:geheim@127.0.0.1:1/x.git", pogingen: 2, wachtMs: 0 });
     expect(r.ok).toBe(false);

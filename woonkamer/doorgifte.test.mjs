@@ -93,8 +93,11 @@ test("LisTARDIS: schrijven gaat naar de rij, lezen en @Claude gaan door", async 
   const k = m.gezet[0][0].slice(4), regel = rijRegel({ method: "tools/call", params: { name: "create_node", arguments: { target: "inbox", text: "Melk", clientRequestId: "q" } } }, k);
   assert.deepEqual([regel.s, regel.tool, regel.a], ["tool", "create_node", { target: "inbox", text: "Melk" }]);
   assert.equal(m.uit.id, 7);
-  assert.equal(m.uit.result.structuredContent.node.id, `nieuw:${k}`);
+  assert.equal(m.uit.result.structuredContent.node.id, k);
   for (const p of [{ name: "get_node", arguments: { nodeId: "a" } }, { name: "create_node", arguments: { text: "@Claude: bel" } }]) { const d = await doen(p); assert.equal(d.door, d.tekst); assert.equal(d.gezet.length, 0); }
+  const onder = rijRegel({ method: "tools/call", params: { name: "create_node", arguments: { parentId: k, text: `[x](#/${k}) @Claude: bel` } } }, "z");
+  assert.deepEqual([onder.nu, onder.a.parentId, onder.a.text], [true, `nieuw:${k}`, `[x](#/nieuw:${k}) @Claude: bel`]);
+  assert.equal((await doen({ name: "create_reference", arguments: { nodeId: "a" } })).uit.result.isError, true);
   const f = await doen({ name: "set_completion", arguments: { nodeId: "a", completed: true } }, { zet: async () => ({ ok: false, fout: "git" }) });
   assert.equal(f.uit.result.isError, true);
 });

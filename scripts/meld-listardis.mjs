@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Een melding voor de LisTARDIS-Inbox. Niets op de pc of in een workflow schrijft zelf in LisTARDIS (Paul 02-01-2027):
- * de melding wordt een bestand op de tak `meldingen` van de privérepo NL-GOV-MCP. De taak "Portaal bijwerken" in Claude
+ * de melding wordt een bestand op de tak `meldingen` van de privérepo workflowy-mcp (NL-GOV-MCP is openbaar). De taak "Portaal bijwerken" in Claude
  * zet haar in de database van het Portaal (collectie rij), en die werkt LisTARDIS af en toe bij.
  * De sleutel volgt uit de tekst, dus dezelfde melding komt er maar één keer in. Geen afhankelijkheden.
  *
@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-export const MELD_REPO = "https://github.com/paulpavlnl/NL-GOV-MCP.git";
+export const MELD_REPO = "https://github.com/paulpavlnl/workflowy-mcp.git";
 const sleutelVan = (titel, notitie) => createHash("sha256").update(`${titel}\n${notitie}`).digest("hex").slice(0, 24);
 const inhoud = (titel, notitie) => JSON.stringify({ titel, notitie, tijd: new Date().toISOString() }, null, 1);
 
@@ -32,9 +32,13 @@ export async function zetOpTak(sleutel, tekst, { repo = MELD_REPO, pogingen = 3,
     let map;
     try {
       map = mkdtempSync(join(tmpdir(), "melding-"));
-      const git = (...a) => draai("git", a, { cwd: map, timeout: 120_000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } })
+      const git = (...a) => draai("git", a, { cwd: map, timeout: 120_000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", GCM_INTERACTIVE: "never" } })
         .catch((e) => { throw new Error(`git ${a[0]}: ${String(e.stderr || e.message).trim().slice(0, 200)}`); });
-      await git("clone", "--quiet", "--depth", "1", "--single-branch", "--branch", "meldingen", repo, ".");
+      try { await git("clone", "--quiet", "--depth", "1", "--single-branch", "--branch", "meldingen", repo, "."); }
+      catch (e) { // alleen als de tak nog niet bestaat: een lege tak, los van de code
+        if (!/Remote branch meldingen not found/i.test(e.message)) throw e;
+        await git("init", "--quiet", "."); await git("remote", "add", "origin", repo); await git("checkout", "--quiet", "--orphan", "meldingen");
+      }
       if (existsSync(join(map, bestand))) return { ok: true, id: sleutel };
       mkdirSync(join(map, "meldingen"), { recursive: true });
       writeFileSync(join(map, bestand), tekst);
@@ -51,7 +55,7 @@ export async function zetOpTak(sleutel, tekst, { repo = MELD_REPO, pogingen = 3,
 
 /**
  * In een GitHub-workflow: de melding als bestand op de tak `meldingen` van de eigen repo (met GITHUB_TOKEN). De woonkamer-pc
- * brengt berichten van de andere repo's elk uur over naar NL-GOV-MCP (woonkamer/meldingen.mjs). Geeft { ok, bestand?, fout? }; gooit nooit.
+ * brengt ze elk uur over naar workflowy-mcp (woonkamer/meldingen.mjs). Geeft { ok, bestand?, fout? }; gooit nooit.
  */
 export async function zetInWachtrij({ titel, notitie = "", env = process.env, fetchFn = fetch }) {
   const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo } = env;

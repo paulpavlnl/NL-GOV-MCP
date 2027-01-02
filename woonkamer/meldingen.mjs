@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Meldingen uit GitHub-workflows voor de LisTARDIS-Inbox. De workflows (e-Boekhouden, WhatsApp, Alimentatie, Overheidsdata)
- * zetten een bericht als meldingen/<sleutel>.json op de tak `meldingen` van hun repo; dit script brengt ze over naar dezelfde
- * tak van NL-GOV-MCP. Daar haalt de taak "Portaal bijwerken" ze op voor de database van het Portaal; deze pc schrijft niet
+ * zetten een bericht als meldingen/<sleutel>.json op de tak `meldingen` van hun repo; dit script brengt ze over naar de tak
+ * `meldingen` van de privérepo workflowy-mcp. Daar haalt de taak "Portaal bijwerken" ze op voor de database van het Portaal; deze pc schrijft niet
  * zelf in LisTARDIS (Paul 02-01-2027). Draait elk uur mee met `woonkamer.mjs update`; los: node meldingen.mjs
  *
  * Stand: data/meldingen/gedaan.json (elke melding één keer; mislukt = volgend uur opnieuw).
@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { meldListardis } from "../scripts/meld-listardis.mjs";
 
-export const REPOS = ["e-boekhouden-mcp", "whatsapp-mcp", "alimentatie-mcp"]; // NL-GOV-MCP staat al op de goede tak
+export const REPOS = ["e-boekhouden-mcp", "whatsapp-mcp", "alimentatie-mcp", "NL-GOV-MCP"];
 
 /** Berichten van één repo: [{ sleutel, titel, notitie }], of null als de tak niet op te halen is. */
 function lees(map, repo) {
