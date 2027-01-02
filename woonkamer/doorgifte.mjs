@@ -11,13 +11,13 @@
  * Sleutels: secrets/composio.json ({ "key" }) en secrets/listardis.json of listardis/listardis.txt; per verzoek gelezen.
  * Zolang de Composio-sleutel ontbreekt, kan die eenmalig worden ingevoerd op /composio/sleutel/<geheim>; daarna is die pagina dicht.
  * Schrijven in LisTARDIS gaat niet rechtstreeks door (Paul 02-01-2027): de aanroep komt versleuteld op de tak `meldingen` van workflowy-mcp,
- * de taak "Portaal bijwerken" zet hem in de database van het Portaal en die werkt LisTARDIS af en toe bij. Lezen, en een
- * opdracht met @Claude, gaan wel meteen door.
+ * de taak "Portaal bijwerken" zet hem in de database van het Portaal en die werkt LisTARDIS af en toe bij. Lezen gaat
+ * meteen door; een opdracht met @Claude start het voorfilter zelf (startOpdracht).
  * Nooit loggen: pad, koppen of inhoud.
  */
 import https from "node:https";
 import { createCipheriv, publicEncrypt, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { maakTipuapp } from "./tipuapp.mjs";
 import { zetOpTak } from "../scripts/meld-listardis.mjs";
@@ -104,11 +104,26 @@ const metNieuw = (x) => JSON.parse(JSON.stringify(x).replace(NUMMER, (i) => (eig
 export function rijRegel(bericht, k) {
   const { name: tool, arguments: a = {} } = bericht?.params ?? {};
   if (bericht?.method !== "tools/call" || !SCHRIJFT.has(tool)) return undefined;
-  const { expectedRevision, clientRequestId, idempotencyKey, descendants, ...rest } = a, args = metNieuw(rest), opdracht = /@claude\b/i.test(JSON.stringify(a));
-  // Een opdracht aan Claude gaat meteen, tenzij hij hangt aan een punt dat zelf nog in de rij staat: dan als eerste daarna.
-  if (opdracht && !JSON.stringify(args).includes("nieuw:")) return undefined;
-  const vast = { bron: "koppeling pc", sinds: new Date().toISOString(), n: volgnr++, poging: 0, ...(opdracht ? { nu: true } : {}) };
+  const { expectedRevision, clientRequestId, idempotencyKey, descendants, ...rest } = a, args = metNieuw(rest);
+  const vast = { bron: "koppeling pc", sinds: new Date().toISOString(), n: volgnr++, poging: 0 };
   return tool === "delete_node" ? { s: "weg", id: args.nodeId, ...vast } : { s: "tool", tool, a: args, ...vast, k };
+}
+
+/**
+ * Een opdracht aan Claude wacht niet op LisTARDIS: het voorfilter (workflowy-mcp, voorfilter/portaal.mjs) start hem uit deze map en
+ * herkent de regel als die later in LisTARDIS staat. Lukt het wegschrijven niet, dan start hij zodra de regel daar staat.
+ */
+export function startOpdracht(r, root = ROOT) {
+  if (r?.tool !== "create_node") return false;
+  const t = [r.a.title, r.a.text ?? r.a.markdown].filter(Boolean).join("\n").trim(), i = t.search(/(?<![\w"“„'])@claude(?![\w-])/i);
+  if (i < 0) return false;
+  const map = join(root, "data", "voorwerk", "opdrachten"), f = join(map, `${r.k}.json`);
+  const pad = t.slice(0, i).replace(/^\s*- \[ \]\s*/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[\s·:]+$/, "").slice(0, 300);
+  try {
+    mkdirSync(map, { recursive: true });
+    writeFileSync(f + ".tmp", JSON.stringify({ id: r.k, tekst: t.slice(i, i + 8000), pad, zaak: r.a.parentId ?? null, opdracht: null, op: r.sinds, keer: 0 })); renameSync(f + ".tmp", f);
+    return true;
+  } catch { return false; }
 }
 
 /** Inhoud alleen leesbaar voor de taak in Claude: de regels kunnen gegevens van cliënten bevatten. */
@@ -125,7 +140,7 @@ export async function naarRij(tekst, res, zet = zetOpTak) {
   const k = randomUUID(), r = rijRegel(b, k), niet = NIET.has(b?.params?.name);
   if (!r && !niet && !(Array.isArray(b) && b.some((x) => rijRegel(x, k)))) return false;
   const klaar = r ? await zet(`rij-${k}`, verzegel(JSON.stringify({ rij: r, tijd: r.sinds }))) : { ok: false, fout: niet ? "gebruik create_node" : "één aanroep per verzoek" };
-  if (klaar.ok && r.tool === "create_node") onthoud(k);
+  if (klaar.ok && r.tool === "create_node") { onthoud(k); startOpdracht(r); }
   const id = b?.params?.arguments?.nodeId ?? k;
   const uit = { ok: true, node: { id, sourceId: id }, uitleg: "Staat in de database van het Portaal en komt binnen enkele uren in LisTARDIS. Dit nummer is te gebruiken als parentId of nodeId in een volgende wijziging." };
   res.writeHead(200, { "Content-Type": "application/json" });

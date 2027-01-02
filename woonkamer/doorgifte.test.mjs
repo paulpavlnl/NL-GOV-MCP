@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDecipheriv, generateKeyPairSync, privateDecrypt } from "node:crypto";
-import { kies, paden, koppenHeen, rijRegel, stuurDoor, sleutelpagina, verzegel } from "./doorgifte.mjs";
+import { kies, paden, koppenHeen, rijRegel, startOpdracht, stuurDoor, sleutelpagina, verzegel } from "./doorgifte.mjs";
 
 const map = mkdtempSync(join(tmpdir(), "doorgifte-"));
 const luister = (f) => new Promise((k) => { const s = http.createServer(f).listen(0, "127.0.0.1", () => k({ s, basis: `http://127.0.0.1:${s.address().port}` })); });
@@ -71,7 +71,7 @@ test("sleutelpagina: weigert een foute sleutel, bewaart een goede en sluit dan",
   assert.equal((await post("goedesleutel")).status, 410);
 });
 
-test("LisTARDIS: schrijven gaat naar de rij, lezen en @Claude gaan door", async () => {
+test("LisTARDIS: schrijven gaat naar de rij, ook een opdracht aan Claude; lezen gaat door", async () => {
   const doen = async (params, { zet = async () => ({ ok: true }) } = {}) => {
     const { Readable, PassThrough } = await import("node:stream");
     const tekst = JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params });
@@ -94,9 +94,14 @@ test("LisTARDIS: schrijven gaat naar de rij, lezen en @Claude gaan door", async 
   assert.deepEqual([regel.s, regel.tool, regel.a], ["tool", "create_node", { target: "inbox", text: "Melk" }]);
   assert.equal(m.uit.id, 7);
   assert.equal(m.uit.result.structuredContent.node.id, k);
-  for (const p of [{ name: "get_node", arguments: { nodeId: "a" } }, { name: "create_node", arguments: { text: "@Claude: bel" } }]) { const d = await doen(p); assert.equal(d.door, d.tekst); assert.equal(d.gezet.length, 0); }
+  for (const p of [{ name: "get_node", arguments: { nodeId: "a" } }]) { const d = await doen(p); assert.equal(d.door, d.tekst); assert.equal(d.gezet.length, 0); }
   const onder = rijRegel({ method: "tools/call", params: { name: "create_node", arguments: { parentId: k, text: `[x](#/${k}) @Claude: bel` } } }, "z");
-  assert.deepEqual([onder.nu, onder.a.parentId, onder.a.text], [true, `nieuw:${k}`, `[x](#/nieuw:${k}) @Claude: bel`]);
+  assert.deepEqual([onder.a.parentId, onder.a.text], [`nieuw:${k}`, `[x](#/nieuw:${k}) @Claude: bel`]);
+  assert.equal((await doen({ name: "create_node", arguments: { text: "@Claude: bel" } })).gezet.length, 1);
+  assert.equal(startOpdracht(regel, map), false);
+  assert.equal(startOpdracht({ ...onder, k: "zzzzzzzz" }, map), true);
+  const o = JSON.parse(readFileSync(join(map, "data", "voorwerk", "opdrachten", "zzzzzzzz.json"), "utf8"));
+  assert.deepEqual([o.id, o.tekst, o.pad, o.zaak], ["zzzzzzzz", "@Claude: bel", "x", `nieuw:${k}`]);
   assert.equal((await doen({ name: "create_reference", arguments: { nodeId: "a" } })).uit.result.isError, true);
   const f = await doen({ name: "set_completion", arguments: { nodeId: "a", completed: true } }, { zet: async () => ({ ok: false, fout: "git" }) });
   assert.equal(f.uit.result.isError, true);
