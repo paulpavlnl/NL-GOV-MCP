@@ -250,7 +250,7 @@ async function testAdapters() {
 }
 
 /** Vaste slotzin bij elke storing die naar Claude gaat (Paul, 02-01-2027: één melding als iets niet lukt). */
-export const MELD_PAUL = "Lukt het herstel niet, stuur Paul dan één korte melding in het project (hoogstens twee gewone zinnen: wat werkt niet, heeft hij er last van), zonder vraag of kaart en niet in LisTARDIS. Lukt het wel, meld dan niets.";
+export const MELD_PAUL = "Lukt het herstel niet, stuur Paul dan één korte pushmelding (tool PushNotification, onder 200 tekens, gewone taal: wat werkt niet, heeft hij er last van) en zet dezelfde tekst in het gesprek; zonder vraag of kaart en niet in LisTARDIS. Lukt het wel, meld dan niets.";
 
 /** Storing naar Claude (projecttaak); lukt dat niet, dan naar de LisTARDIS-Inbox. Geeft { ok, route, fout? }; gooit nooit. */
 export async function meldClaude({ titel, notitie }, { vuurFn = vuur, meldFn = meldListardis, inst = () => listardis(ROOT) } = {}) {
