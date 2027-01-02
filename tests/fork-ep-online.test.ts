@@ -28,3 +28,19 @@ it("waits 60 s on a single attempt (docs/FORK.md, Wachttijd EP-Online)", async (
   expect(error).toMatchObject({ code: "timeout", message: "Source timeout after 60000ms" });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+it("turns the API's 404 for an address without a label into an empty result", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+  const out = await new EpOnlineSource(config, "k").search({ postcode: "3311NB", huisnummer: 13, rows: 20 });
+  expect(out.items).toEqual([]);
+  expect(out.total).toBe(0);
+  expect(out.endpoint).toContain("postcode=3311NB&huisnummer=13");
+  expect(out.access_note).toContain("Geen energielabel gevonden");
+});
+
+it("still fails on a refused key", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 401 })));
+  await expect(
+    new EpOnlineSource(config, "k").search({ postcode: "3311NB", huisnummer: 14, rows: 20 }),
+  ).rejects.toMatchObject({ status: 401 });
+});
