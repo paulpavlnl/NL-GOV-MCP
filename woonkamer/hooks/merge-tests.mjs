@@ -36,23 +36,27 @@ const TEST = [
 ];
 export const isTest = (deel) => TEST.some((r) => r.test(deel));
 
-const MERGE_API = /pulls\b.{0,60}?\/merge\b/;
+// Een merge-aanroep: PUT samen met .../pulls/N/merge, een los stuk "/merge" of het veld merge_method.
+const isMergeAanroep = (t) => /\bPUT\b/i.test(t) && /pulls\b.{0,60}?\/merge\b|["'`}]\/merge\b|\bmerge_method\b/.test(t);
 const repos = (t) => [...new Set([...String(t).matchAll(/(?:repos\/|(?<!api\.)github\.com\/)([\w.-]+\/[\w-][\w.-]*?)(?=\.git\b|[^\w.-]|$)/g)].map((m) => m[1]))];
 
-// Losse scripts (node pr.mjs merge 8, node merge.mjs eigenaar/repo 1): de aanroep staat dan in het bestand.
-function scriptMerge(deel, map, lees) {
+// Losse scripts (node pr.mjs merge 8, node "$S/x.mjs" repo 1): de aanroep staat dan in het bestand.
+function scriptMerge(deel, map, cmd, lees) {
   const m = deel.match(new RegExp(VOOR + PROG(String.raw`node|bun|python[\d.]*|py|bash|sh|pwsh|powershell`) + String.raw`\s+(?:-\S+\s+)*("[^"]+"|'[^']+'|\S+\.(?:[cm]?js|ts|py|sh|ps1))(?:\s+(.*))?$`, "i"));
   if (!m) return null;
-  const bron = m[1].replace(/^["']|["']$/g, ""), arg = m[2] ?? "";
+  const bron = m[1].replace(/^["']|["']$/g, "").replace(/\$(?:env:)?\{?(\w+)\}?/g, (heel, v) => cmd.match(new RegExp(String.raw`(?:^|[\s;&$])${v}\s*=\s*["']?([^"';&\n]+)`))?.[1].trim() ?? process.env[v] ?? heel);
+  const arg = m[2] ?? "", woorden = arg.split(/\s+/).map((w) => w.replace(/^["']|["']$/g, "")).filter(Boolean);
   let t;
-  try { t = lees(resolve(map, pad(bron))); } catch { return null; }
-  if (!MERGE_API.test(t) || !/\bPUT\b/i.test(t)) return null;
-  const keuze = /argv|\$1|\$args|param\s*\(/i.test(t);
-  if (keuze && !/merge|samenvoeg/i.test(`${bron.split(/[\\/]/).pop()} ${arg}`)) return null;
-  return {
-    repos: [...new Set([...repos(arg), ...[...arg.matchAll(/(?:^|[\s"'])([\w-][\w.-]*\/[\w-][\w.-]*)(?=["'\s]|$)/g)].map((x) => x[1]), ...(keuze ? [] : repos(t))])],
-    nr: arg.match(/(?:^|[\s"'#])(\d+)(?=["'\s]|$)/)?.[1] ?? "",
-  };
+  try { t = lees(resolve(map, pad(bron))); } catch { if (!/\bmerge\b|samenvoeg/i.test(arg)) return null; t = ""; }
+  if (t && !isMergeAanroep(t)) return null;
+  // Kent het script een keuzewoord, dan telt alleen een start met zo'n woord.
+  const keuze = [...t.matchAll(/["'](merge|samenvoegen|doe|ja)["']/g)].map((x) => x[1]).filter((w, _, a) => w !== "merge" || a.length > 1 || /(?:[=!]==?\s*|case\s+|\bin\s+\(?)["']merge["']/.test(t));
+  if (keuze.length && !keuze.some((w) => woorden.includes(w)) && !/merge|samenvoeg/i.test(bron.split(/[\\/]/).pop())) return null;
+  let r = [...new Set([...repos(arg), ...woorden.filter((w) => /^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(w))])];
+  const eigenaar = t.match(/repos\/([\w-]+)\/["'`$]/)?.[1];
+  if (!r.length && eigenaar) r = woorden.filter((w) => /^[a-z][\w.-]*$/i.test(w) && !/^(?:merge|samenvoegen|doe|ja|nee|x|squash|rebase)$/i.test(w)).slice(0, 1).map((w) => `${eigenaar}/${w}`);
+  const vast = [...new Set([...t.matchAll(/pulls\/(\d+)\b/g)].map((x) => x[1]))];
+  return { repos: r.length ? r : repos(t), nr: woorden.find((w) => /^#?\d+$/.test(w))?.replace("#", "") ?? (vast.length === 1 ? vast[0] : ""), ...(r.length ? {} : { tekst: t }) };
 }
 
 // { repos, nr } van de PR die het commando samenvoegt, of null. Lege repos: niet uit de tekst te halen.
@@ -68,13 +72,13 @@ export function mergeVan(tool, invoer, cwd = ".", lees = (b) => readFileSync(b, 
       const vlag = d.match(/(?:\s-R|--repo)[\s=]+["']?(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)/);
       return { repos: [url?.[1] ?? vlag?.[1]].filter(Boolean), nr: url?.[2] ?? d.match(/\bmerge\b.*?\s["']?#?(\d+)["']?(?:\s|$)/)?.[1] ?? "" };
     }
-    const s = scriptMerge(d, werkmap(cmd, cwd), lees);
+    const s = scriptMerge(d, werkmap(cmd, cwd), cmd, lees);
     if (s) return s;
   }
   // curl, gh api, Invoke-RestMethod of een script in de opdracht zelf; een commitbericht of zoekopdracht telt niet.
   const rest = delen(cmd).filter((d) => !/^(?:git|grep|rg|echo|select-string|findstr)\s/i.test(d)).join("\n");
-  if ((MERGE_API.test(rest) && /\bPUT\b/i.test(rest)) || /\bmergePullRequest\b/.test(rest)) {
-    return { repos: repos(cmd), nr: rest.match(/pulls\/(\d+)\/merge\b/)?.[1] ?? "" };
+  if (isMergeAanroep(rest) || /\bmergePullRequest\b/.test(rest)) {
+    return { repos: repos(cmd), nr: rest.match(/pulls\/(\d+)\b/)?.[1] ?? "" };
   }
   return null;
 }
@@ -186,7 +190,7 @@ export async function verwerk(h) {
     const m = mergeVan(h.tool_name, h.tool_input ?? {}, cwd);
     if (!m) return null;
     const namen = m.repos.length ? m.repos : [repoVan(werkmap(cmd, cwd))].filter(Boolean);
-    const laatste = foutVoor(alleUitslagen(), namen, cmd);
+    const laatste = foutVoor(alleUitslagen(), namen, `${cmd}\n${m.tekst ?? ""}`);
     const repo = laatste?.repo ?? namen[0] ?? "", nr = m.nr;
     const weiger = besluit({ zelfde: delen(cmd).some(isTest), laatste, repo, nr })
       ?? besluit({ mislukteChecks: namen.length === 1 ? await checks(namen[0], nr) : [], repo, nr });

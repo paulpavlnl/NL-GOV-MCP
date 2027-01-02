@@ -29,13 +29,20 @@ test("merges herkennen", () => {
 });
 
 test("merges via een los script", () => {
-  const script = (t) => (c) => mergeVan("Bash", { command: c }, "/w", () => t);
-  const keuze = script("const [a, n] = process.argv.slice(2); await api(`/repos/o/x/pulls/${n}/merge`, 'PUT')");
-  assert.deepEqual(keuze("node pr.mjs merge 8"), { repos: [], nr: "8" });
-  assert.deepEqual(keuze("cd /w && node merge.mjs o/r 1"), { repos: ["o/r"], nr: "1" });
-  assert.equal(keuze("node pr.mjs maak titel"), null);
+  const script = (t) => (c) => { const m = mergeVan("Bash", { command: c }, "/w", () => t); return m && { repos: m.repos, nr: m.nr }; };
+  const a = script('const [c,repo,...a]=process.argv.slice(2); const R="/repos/o/"+repo; if(c==="merge") await api("PUT", R+"/pulls/"+a[0]+"/merge", { merge_method: "merge" })');
+  assert.deepEqual(a("node pr.mjs merge x-mcp 8"), { repos: ["o/x-mcp"], nr: "8" });
+  assert.deepEqual(a("cd /w && node pr.mjs merge o/r 1"), { repos: ["o/r"], nr: "1" });
+  assert.equal(a("node pr.mjs maak x-mcp titel"), null);
+  const zonderWoord = script('const [repo, nr, sha] = process.argv.slice(2); await api(`/repos/o/${repo}/pulls/${nr}/merge`, "PUT", { merge_method: "merge", sha })');
+  assert.deepEqual(zonderWoord("node klaar.mjs x-mcp 12 abc123"), { repos: ["o/x-mcp"], nr: "12" });
+  const delenPad = script("const P='/repos/o/portaal/pulls/3'; if (process.argv[2] === 'doe') api(P+'/merge', 'PUT')");
+  assert.deepEqual(delenPad("node x.mjs doe"), { repos: ["o/portaal"], nr: "3" });
+  assert.equal(delenPad("node x.mjs"), null);
   assert.equal(script("console.log(1)")("node pr.mjs merge 8"), null);
-  assert.deepEqual(script("fetch('https://api.github.com/repos/o/r/pulls/5/merge', {method:'PUT'})")("node klaar.mjs"), { repos: ["o/r"], nr: "" });
+  let pad; mergeVan("Bash", { command: 'S=/tmp/s; node "$S/pr.mjs" merge 8' }, "/w", (p) => { pad = p; return ""; });
+  assert.match(pad, /tmp.s.pr\.mjs$/);
+  assert.ok(mergeVan("Bash", { command: "cat > /w/p.mjs <<'X'\nawait api('PUT', p+'/merge', { merge_method: 'merge' })\nX\nnode /w/p.mjs" }, "/w", () => { throw new Error("bestaat nog niet"); }));
 });
 
 test("repo in een variabele: de naam in de opdracht telt", () => {
@@ -68,7 +75,7 @@ test("zonder leesbare uitslag telt alleen wat vaststaat", () => {
   assert.equal(beoordeel("npm test > uit.txt; echo klaar", "klaar", false), null);
 });
 
-test("map volgt cd", () => assert.equal(werkmap("cd /a/b && npm test", "/x"), "/a/b"));
+test("map volgt cd", () => assert.match(werkmap("cd /x/y && npm test", "/z"), /x.y$/));
 
 test("hele keten: fout weigert, geslaagd en geen tests laten door, test en merge samen weigert", () => {
   const repo = mkdtempSync(join(tmpdir(), "repo-")), map = mkdtempSync(join(tmpdir(), "uitslag-"));
