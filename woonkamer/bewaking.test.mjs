@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alarmStap, beoordeelSpraak, beoordeelBridge, beoordeelDrive, driveStap, proefVernieuwen } from "./bewaking.mjs";
+import { alarmStap, beoordeelSpraak, beoordeelBridge, beoordeelDrive, driveStap, meldClaude, proefVernieuwen } from "./bewaking.mjs";
 
 const MIN = 60_000;
 
@@ -79,4 +79,15 @@ test("spraak: geen stand, verse stand, storingen en verouderde stand", () => {
   assert.equal(s.storingen.length, 3);
   assert.deepEqual(beoordeelSpraak({ tijd: t / 1000 - 600, lopend: 1, storingen: [] }, t).acties, ["dienst"]);
   assert.deepEqual(beoordeelSpraak({ tijd: t / 1000 - 600, lopend: 0, storingen: ["oud"] }, t).storingen, []);
+});
+
+test("melding gaat eerst naar Claude en alleen bij een fout naar LisTARDIS", async () => {
+  const naar = [];
+  const meldFn = async (m) => { naar.push(m.titel); return { ok: true }; };
+  const goed = await meldClaude({ titel: "t", notitie: "n" }, { vuurFn: async (x) => { naar.push(x); }, meldFn, inst: () => null });
+  assert.deepEqual([goed.route, naar], ["Claude-taak", ["t. n"]]);
+  const vuurFn = async () => { throw new Error("fire 401"); };
+  assert.equal((await meldClaude({ titel: "t", notitie: "n" }, { vuurFn, meldFn, inst: () => null })).route, "LisTARDIS");
+  const dicht = await meldClaude({ titel: "t", notitie: "n" }, { vuurFn, meldFn: async () => ({ ok: false, fout: "x" }), inst: () => null });
+  assert.equal(dicht.ok, false);
 });
