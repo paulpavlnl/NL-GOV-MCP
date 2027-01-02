@@ -249,9 +249,12 @@ async function testAdapters() {
   return lijst;
 }
 
+/** Vaste slotzin bij elke storing die naar Claude gaat (Paul, 02-01-2027: één melding als iets niet lukt). */
+export const MELD_PAUL = "Lukt het herstel niet, stuur Paul dan één korte pushmelding (tool PushNotification, onder 200 tekens, gewone taal: wat werkt niet, heeft hij er last van) en zet dezelfde tekst in het gesprek; zonder vraag of kaart en niet in LisTARDIS. Lukt het wel, meld dan niets.";
+
 /** Storing naar Claude (projecttaak); lukt dat niet, dan naar de LisTARDIS-Inbox. Geeft { ok, route, fout? }; gooit nooit. */
 export async function meldClaude({ titel, notitie }, { vuurFn = vuur, meldFn = meldListardis, inst = () => listardis(ROOT) } = {}) {
-  try { await vuurFn(`${titel}. ${notitie}`); return { ok: true, route: "Claude-taak" }; }
+  try { await vuurFn(`${titel}. ${notitie} ${MELD_PAUL}`); return { ok: true, route: "Claude-taak" }; }
   catch (e) {
     const m = await meldFn({ titel, notitie, instellingen: inst() });
     return { ok: m.ok, route: "LisTARDIS", fout: m.ok ? undefined : `${String(e.message).slice(0, 80)}; ${m.fout}` };
@@ -338,7 +341,7 @@ async function main() {
         `Problemen: ${problemen.join("; ")}. ` +
         (adapters ? `Adapters: ${adapters.map((a) => `${a.InterfaceAlias}=${a.goed ? "goed" : a.status}`).join(", ")}. ` : "") +
         `De waakhond heeft zelf herstel geprobeerd (zie C:\\mcp\\logs\\funnel-bewaking.log). ` +
-        `Start een beheersessie in C:\\mcp op de woonkamer-pc om het te herstellen; zie C:\\mcp\\CLAUDE.md (storing 26/27-11-2026). Verwijder niets.`;
+        `Start een beheersessie in C:\\mcp op de woonkamer-pc om het te herstellen; zie C:\\mcp\\CLAUDE.md (storing 26/27-11-2026). Verwijder niets. ${MELD_PAUL}`;
       if (doe) { try { await vuur(tekst); staat.alarm_om = nu(); log(`alarm verstuurd: ${problemen.length} probleem/problemen`); } catch (e) { log(`alarm mislukt: ${String(e.message).slice(0, 150)}`); } }
       else { log(`zou alarm sturen: ${tekst.slice(0, 160)}`); }
     }
@@ -361,7 +364,7 @@ async function main() {
     const tekst = stap === "alarm"
       ? `WhatsApp-storing woonkamer-pc sinds ${tijd(wa.storing_sinds)} (waakhond, automatisch). ` +
         waStuk.map(([naam, b]) => `${naam} (${b.dienst}): ${b.oorzaak}; ${b.advies}.`).join(" ") +
-        " Daar komen mogelijk geen berichten binnen. Start een beheersessie in C:\\mcp op de woonkamer-pc; zie C:\\mcp\\CLAUDE.md (WhatsApp-bridges, 22-12-2026). Verwijder niets."
+        ` Daar komen mogelijk geen berichten binnen. Start een beheersessie in C:\\mcp op de woonkamer-pc; zie C:\\mcp\\CLAUDE.md (WhatsApp-bridges, 22-12-2026). Verwijder niets. ${MELD_PAUL}`
       : `WhatsApp-storing woonkamer-pc opgelost om ${tijd(nu())} (begon ${tijd(wa.storing_sinds)}). Geen actie nodig.`;
     if (doe) { try { await vuur(tekst); if (stap === "alarm") wa.alarm_om = nu(); log(`whatsapp ${stap} gemeld`); } catch (e) { log(`whatsapp-melding mislukt: ${String(e.message).slice(0, 150)}`); } }
     else log(`zou whatsapp ${stap} melden: ${tekst}`);
@@ -399,7 +402,7 @@ async function main() {
   const spStap = alarmStap(sp, spraak.storingen.length > 0);
   if (spStap) {
     const tekst = spStap === "alarm"
-      ? `Spraak, mapverwerking op de woonkamer-pc hapert sinds ${tijd(sp.storing_sinds)} (waakhond, automatisch): ${spraak.storingen.join("; ")}.${spraak.acties.length ? ` Zelf geprobeerd: ${spraak.acties.join(", ")}.` : ""} Stand: tool map_status van de connector Spraak; uitleg C:\\mcp\\CLAUDE.md (Spraak, bestand uit een gesprek). Verwijder niets.`
+      ? `Spraak, mapverwerking op de woonkamer-pc hapert sinds ${tijd(sp.storing_sinds)} (waakhond, automatisch): ${spraak.storingen.join("; ")}.${spraak.acties.length ? ` Zelf geprobeerd: ${spraak.acties.join(", ")}.` : ""} Stand: tool map_status van de connector Spraak; uitleg C:\\mcp\\CLAUDE.md (Spraak, bestand uit een gesprek). Verwijder niets. ${MELD_PAUL}`
       : `Spraak, mapverwerking loopt weer sinds ${tijd(nu())} (haperde vanaf ${tijd(sp.storing_sinds)}). Geen actie nodig.`;
     if (doe) {
       try { await vuur(tekst); log(`spraak ${spStap} gemeld`); }
