@@ -6,10 +6,10 @@ name: Upstream sync (WAINUTAI)
 # data/fork-tools.json is registered) and checks the fork's hooks (docs/FORK.md, scripts/fork-check.mjs:
 # every FORK-marked line and every own file of main is still there after the merge). When all of that
 # passes, the merge goes to main automatically (the woonkamer-pc's hourly update task then builds and
-# restarts mcp-nlgov) and a note goes to the
-# LisTARDIS Inbox. When the merge conflicts, a test fails or a hook is missing, nothing reaches main: the
-# branch and a pull request (or, on a conflict, the run summary) say what is wrong, and a task goes to the
-# LisTARDIS Inbox so the daily round reports it and Claude can repair it. Via branch meldingen, no secrets.
+# restarts mcp-nlgov). When the merge conflicts, a test fails or a hook is missing, nothing reaches main: the
+# branch and a pull request (or the run summary) say what is wrong. No notes in LisTARDIS (owner, 02-01-2027):
+# the daily Claude task (05:43) counts the upstream commits missing from main itself and finishes the work,
+# so a failed run is noticed as well.
 
 on:
   schedule:
@@ -32,7 +32,7 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    # Een mislukking komt als bericht in de LisTARDIS-Inbox (stap hieronder), niet als GitHub-faalmail.
+    # Geen GitHub-faalmail; de dagelijkse Claude-taak ziet zelf welke upstream-commits nog ontbreken.
     continue-on-error: true
     steps:
       - name: Checkout
@@ -40,10 +40,6 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-
-      # Zonder de tak `meldingen` (daar haalt de woonkamer-pc de berichten op) bleef een mislukking onopgemerkt.
-      - name: Check that warnings can reach LisTARDIS
-        run: git ls-remote --exit-code origin refs/heads/meldingen
 
       - name: Fetch upstream
         id: fetch
@@ -55,8 +51,8 @@ jobs:
           git log --no-merges --format='- %s (%h, %as)' HEAD..upstream/main > /tmp/commits.md
           echo "Nieuwe upstream-commits: $count"
           # FORK: GITHUB_TOKEN mag geen commits pushen die workflowbestanden wijzigen (ook niet naar een tak).
-          # Wijzigt upstream iets onder .github/workflows, dan geen push maar een LisTARDIS-opdracht om het
-          # met de hand (via een Claude-PR) samen te voegen; zo faalt de run niet en komt er geen faalmail.
+          # Wijzigt upstream iets onder .github/workflows, dan geen push: de dagelijkse Claude-taak
+          # voegt het samen via een PR; zo faalt de run niet en komt er geen faalmail.
           wf=$(git diff --name-only "$(git merge-base HEAD upstream/main)" upstream/main -- .github/workflows | tr '\n' ' ')
           echo "workflows=$wf" >> "$GITHUB_OUTPUT"
           [ -n "$wf" ] && echo "Upstream wijzigt workflowbestanden: $wf"
@@ -124,10 +120,10 @@ jobs:
         run: |
           git push origin HEAD:main
           echo "merged=true" >> "$GITHUB_OUTPUT"
-          node scripts/meld-listardis.mjs "✅ NL-GOV-MCP: $COUNT upstream-update(s) van WAINUTAI automatisch samengevoegd (tests en fork-koppelingen in orde)" "$(cat /tmp/commits.md)
-          De update-taak op de woonkamer-pc bouwt en herstart mcp-nlgov binnen het uur. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+          # Geen melding in LisTARDIS (Paul, 02-01-2027): de uitkomst staat in de samenvatting van deze run.
+          { echo "## $COUNT upstream-update(s) van WAINUTAI samengevoegd"; echo; cat /tmp/commits.md; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Warn in LisTARDIS when it cannot be merged automatically
+      - name: Note in the run summary when it cannot be merged automatically
         if: steps.fetch.outputs.count != '0' && steps.auto.outputs.merged != 'true'
         env:
           COUNT: ${{ steps.fetch.outputs.count }}
@@ -141,13 +137,11 @@ jobs:
           elif [ -n "$WORKFLOWS" ]; then wat="upstream wijzigt workflowbestanden ($WORKFLOWS), dat mag de sync niet pushen: met de hand samenvoegen via een PR";
           elif [ "$TEST_OUTCOME" != "success" ]; then wat="type-check, build of tests mislukt";
           else wat="fork-koppelingen ontbreken na de merge:$FORK_MISSING"; fi
-          node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: $COUNT upstream-update(s) van WAINUTAI niet automatisch samengevoegd ($wat)" "Notitie (geen Claude-taak, geen melding aan Paul; de dagronde of het project MCP op woonkamer pakt dit op): herstel de upstream-sync van NL-GOV-MCP (paulpavlnl/NL-GOV-MCP, branch upstream-sync, docs/FORK.md).
-          Wat: $wat
-          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          $( [ -f /tmp/test.log ] && tail -n 30 /tmp/test.log )
-
-          Nieuwe upstream-commits:
-          $(cat /tmp/commits.md)" || true
+          # Geen melding in LisTARDIS (Paul, 02-01-2027): de dagelijkse taak van 05:43 in het project MCP op woonkamer
+          # telt zelf de ontbrekende upstream-commits en maakt dit af.
+          { echo "## $COUNT upstream-update(s) niet automatisch samengevoegd"; echo; echo "$wat"; echo
+            [ -f /tmp/test.log ] && { echo '```'; tail -n 30 /tmp/test.log; echo '```'; }
+            cat /tmp/commits.md; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push branch and open or update pull request
         if: steps.merge.outputs.conflict == 'false' && steps.auto.outputs.merged != 'true' && steps.fetch.outputs.workflows == ''
@@ -186,7 +180,7 @@ jobs:
           fi
 
       - name: Open or update issue on merge conflict
-        if: false # geen GitHub-issue (mail); de LisTARDIS-Inbox meldt de botsing al
+        if: false # geen GitHub-issue (mail); de dagelijkse Claude-taak pakt de botsing op
         env:
           GH_TOKEN: ${{ github.token }}
           COUNT: ${{ steps.fetch.outputs.count }}
@@ -213,15 +207,3 @@ jobs:
             { echo "## $title"; echo; cat /tmp/body.md; } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=$title::Upstream-commits botsen met de fork; zie de samenvatting van deze run (Issues staan uit in deze repo)."
           fi
-
-      # FORK: elke andere mislukking van deze run (fetch, push, PR, een stap die crasht) komt ook in de
-      # LisTARDIS-Inbox, niet alleen in GitHub's e-mail. Een ongeldig workflowbestand vangt de CI-stap
-      # "Workflowbestanden geldig" af, want dan draait deze run helemaal niet.
-      - name: Warn in LisTARDIS when this run itself fails
-        if: failure()
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          node scripts/meld-listardis.mjs "⚠️ NL-GOV-MCP: upstream-sync zelf mislukt" "Notitie (geen Claude-taak, geen melding aan Paul; de dagronde of het project MCP op woonkamer pakt dit op): de dagelijkse upstream-sync van NL-GOV-MCP liep vast; zoek in de run welke stap faalde en herstel hem (branch+PR, zelf mergen).
-          Ruim daarna de GitHub-mail \"Run failed\" over deze run op uit paul@pavl.nl (Composio, account gmail_boxer-woof, naar prullenbak); Paul wil die mails niet zien.
-          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
