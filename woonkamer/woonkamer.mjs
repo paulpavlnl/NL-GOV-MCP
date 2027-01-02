@@ -180,7 +180,8 @@ function run(s) {
 /** De publieke URL van een server, met de sleutel die de connector nodig heeft. */
 export function publiekeUrl(s, host = config().host) {
   const geheimen = leesJson(secretFile(s), {});
-  const basis = s.funnel ? `https://${host}:${s.funnel}` : `https://${host}${s.route}`;
+  // Liever het pad op 443: claude.ai en Copilot bereiken alleen die poort.
+  const basis = s.route ? `https://${host}${s.route}` : `https://${host}:${s.funnel}`;
   return basis + vul(s.mcpPad, geheimen);
 }
 

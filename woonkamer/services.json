@@ -162,7 +162,7 @@
     "port": 3107,
     "funnel": 10000,
     "health": "/healthz",
-    "mcpPad": "/mcp",
+    "mcpPad": "/mcp/${MCP_AUTH_TOKEN}",
     "install": [
       "npm ci --include=dev --no-audit --no-fund"
     ],
