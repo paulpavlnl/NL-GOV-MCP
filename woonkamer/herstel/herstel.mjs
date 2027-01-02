@@ -183,6 +183,8 @@ function document(werk, stand) {
   // Doorgifte in de proxy (woonkamer/doorgifte.mjs): adressen voor Gemini Enterprise, authenticatie "Geen".
   const dg = leesJson(join(ROOT, "data", "doorgifte.json"), {});
   const gemini = ["composio", "listardis", "tipuapp"].filter((n) => dg[n]).map((n) => `\n## Gemini Enterprise: ${n}\nhttps://${host}/${n}/mcp/${dg[n]}\n`).join("");
+  const copilotSleutel = lees(join(ROOT, "data", "portaal", "copilot-sleutel.txt"));
+  const copilot = copilotSleutel ? `\n## Portaal voor Copilot (authenticatie Geen)\nhttps://${host}/portaal/copilot/${copilotSleutel}\n` : "";
   const repoRijen = repos().map(({ naam, dir }) => {
     const g = (...a) => (draai("git", ["-c", "safe.directory=*", "-C", dir, ...a]).stdout || "").trim();
     const remotes = g("remote", "-v").split("\n").filter((x) => x.includes("(fetch)")).map((x) => x.replace(/\s*\(fetch\)/, "").replace(/\s+/, ": ").replace(/\/\/[^/@]*@/, "//")).join("; ");
@@ -206,7 +208,7 @@ function document(werk, stand) {
       CONNECTORS: lees(join(cloud, "connectors.md")) || "Nog niet opgehaald.",
       AANVULLING: lees(join(cloud, "herstel-aanvulling.md")) || "Geen.",
     }),
-    "CONNECTOR-ADRESSEN.md": `# Connectoradressen met sleutel\n\nVoor claude.ai, Instellingen, Connectors. Alleen nodig als het adres of een sleutel is veranderd, of als een connector weg is.\n\n${services.filter((s) => s.route).map((s) => `## ${s.titel}\n${url(s)}`).join("\n\n")}\n${gemini}`,
+    "CONNECTOR-ADRESSEN.md": `# Connectoradressen met sleutel\n\nVoor claude.ai, Instellingen, Connectors. Alleen nodig als het adres of een sleutel is veranderd, of als een connector weg is.\n\n${services.filter((s) => s.route).map((s) => `## ${s.titel}\n${url(s)}`).join("\n\n")}\n${gemini}${copilot}`,
   };
 }
 
