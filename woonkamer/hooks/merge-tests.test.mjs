@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beoordeel, delen, isTest, mergeVan, uitslag, werkmap } from "./merge-tests.mjs";
+import { beoordeel, delen, foutVoor, isTest, misluktIn, mergeVan, uitslag, werkmap } from "./merge-tests.mjs";
 
 const HOOK = fileURLToPath(new URL("./merge-tests.mjs", import.meta.url));
 const merge = (c) => mergeVan("Bash", { command: c });
@@ -17,12 +17,36 @@ test("testcommando's herkennen", () => {
 });
 
 test("merges herkennen", () => {
-  assert.deepEqual(merge("gh pr merge 11 --merge -R o/r"), { repo: "o/r", nr: "11" });
-  assert.deepEqual(merge("gh pr merge https://github.com/o/r/pull/7 --squash"), { repo: "o/r", nr: "7" });
-  assert.deepEqual(merge("gh api -X PUT repos/o/r/pulls/12/merge"), { repo: "o/r", nr: "12" });
-  assert.deepEqual(merge("Invoke-RestMethod -Method Put -Uri https://api.github.com/repos/o/r/pulls/3/merge"), { repo: "o/r", nr: "3" });
-  assert.deepEqual(mergeVan("mcp__github__merge_pull_request", { owner: "o", repo: "r", pullNumber: 4 }), { repo: "o/r", nr: "4" });
-  for (const c of ["gh api repos/o/r/pulls/12/merge", "gh pr view 11", 'git commit -m "gh pr merge 3"', "git merge upstream/main"]) assert.equal(merge(c), null, c);
+  const is = (c, repos, nr) => assert.deepEqual(merge(c), { repos, nr }, c);
+  is("gh pr merge 11 --merge -R o/r", ["o/r"], "11");
+  is("gh pr merge https://github.com/o/r/pull/7 --squash", ["o/r"], "7");
+  is("gh api -X PUT repos/o/r/pulls/12/merge", ["o/r"], "12");
+  is("Invoke-RestMethod -Method Put -Uri https://api.github.com/repos/o/r/pulls/3/merge", ["o/r"], "3");
+  is('A=https://api.github.com/repos/o/r; curl -s -X PUT -H "$H" "$A/pulls/41/merge"', ["o/r"], "41");
+  is('node -e "fetch(`https://api.github.com/repos/${r}/pulls/${nr}/merge`, { method: \'PUT\' })"', [], "");
+  assert.deepEqual(mergeVan("mcp__github__merge_pull_request", { owner: "o", repo: "r", pullNumber: 4 }), { repos: ["o/r"], nr: "4" });
+  for (const c of ["gh api repos/o/r/pulls/12/merge", "gh pr view 11", 'git commit -m "gh pr merge 3"', 'git commit -m "PUT pulls/3/merge"', "git merge upstream/main"]) assert.equal(merge(c), null, c);
+});
+
+test("merges via een los script", () => {
+  const script = (t) => (c) => mergeVan("Bash", { command: c }, "/w", () => t);
+  const keuze = script("const [a, n] = process.argv.slice(2); await api(`/repos/o/x/pulls/${n}/merge`, 'PUT')");
+  assert.deepEqual(keuze("node pr.mjs merge 8"), { repos: [], nr: "8" });
+  assert.deepEqual(keuze("cd /w && node merge.mjs o/r 1"), { repos: ["o/r"], nr: "1" });
+  assert.equal(keuze("node pr.mjs maak titel"), null);
+  assert.equal(script("console.log(1)")("node pr.mjs merge 8"), null);
+  assert.deepEqual(script("fetch('https://api.github.com/repos/o/r/pulls/5/merge', {method:'PUT'})")("node klaar.mjs"), { repos: ["o/r"], nr: "" });
+});
+
+test("repo in een variabele: de naam in de opdracht telt", () => {
+  const u = [{ repo: "o/alimentatie-mcp", stand: "fout" }, { repo: "o/mcp", stand: "goed" }];
+  assert.ok(foutVoor(u, [], "R=alimentatie-mcp; curl -X PUT $R/pulls/1/merge"));
+  assert.equal(foutVoor(u, ["o/mcp"], "repos/o/mcp/pulls/1/merge"), null);
+  assert.equal(foutVoor(u, ["o/alimentatie-mcp-2"], "repos/o/alimentatie-mcp-2/pulls/1/merge"), null);
+});
+
+test("mislukte stap in een groene job telt als mislukt", () => {
+  assert.deepEqual(misluktIn([{ name: "a", conclusion: "success" }], [{ name: "tests", conclusion: "success", steps: [{ conclusion: "failure" }] }, { name: "b", conclusion: "success", steps: [{ conclusion: "skipped" }] }]), ["tests"]);
 });
 
 test("uitslag lezen", () => {

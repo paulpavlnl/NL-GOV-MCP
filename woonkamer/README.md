@@ -125,16 +125,18 @@ laatste ronde in `C:\ProgramData\mcp-beheer\hartslag.txt`. Uit: bestand `C:\mcp\
 ## Samenvoegen alleen met geslaagde tests (`hooks/merge-tests.mjs`)
 
 Hook voor Claude Code op de pc. Hij onthoudt per repo de uitslag van elk testcommando (`npm test`, `node --test`, vitest,
-jest, pytest, unittest) en weigert het samenvoegen van een PR (`gh pr merge`, `gh api -X PUT …/pulls/N/merge`, een
-merge-tool van een GitHub-koppeling) als:
+jest, pytest, unittest) en weigert het samenvoegen van een PR (`gh pr merge`, `PUT …/pulls/N/merge` via curl,
+PowerShell, een script in de opdracht of een los script zoals `node pr.mjs merge 8`, of een merge-tool van een
+GitHub-koppeling) als:
 
 - de laatste testuitslag van die repo fouten had (opheffen: herstellen en de tests opnieuw draaien);
 - testen en samenvoegen in één commando staan, want dan is de uitslag nog niet gelezen;
-- een controle op de laatste commit van de PR bij GitHub is mislukt.
+- een controle of losse stap (ook met `continue-on-error`) op de laatste commit van de PR bij GitHub is mislukt; dit
+  kan alleen als repo en nummer uit de opdracht te halen zijn.
 
 Zonder testuitslag gaat de PR gewoon door, en een fout in de hook zelf houdt niets tegen. Alleen de laatste uitslag telt:
-draai dus de hele testset, niet alleen het herstelde bestand. Een merge vanuit een los script of op github.com ziet de
-hook niet. Uitslagen en `hook.log` staan in `%USERPROFILE%\.claude\testuitslag` (anders: `TESTUITSLAG_MAP`).
+draai dus de hele testset, niet alleen het herstelde bestand. Samenvoegen op github.com zelf of een lokale `git merge` met
+`git push` ziet de hook niet. Uitslagen en `hook.log` staan in `%USERPROFILE%\.claude\testuitslag` (anders: `TESTUITSLAG_MAP`).
 
 Registreren in `%USERPROFILE%\.claude\settings.json`, naast bestaande hooks:
 

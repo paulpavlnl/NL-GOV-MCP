@@ -5,7 +5,7 @@
 // Geen testuitslag bekend = geen bezwaar. Gaat de hook zelf stuk, dan houdt hij niets tegen (wel log).
 // Registreren: zie README, "Samenvoegen alleen met geslaagde tests".
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -36,9 +36,29 @@ const TEST = [
 ];
 export const isTest = (deel) => TEST.some((r) => r.test(deel));
 
-export function mergeVan(tool, invoer) {
+const MERGE_API = /pulls\b.{0,60}?\/merge\b/;
+const repos = (t) => [...new Set([...String(t).matchAll(/(?:repos\/|(?<!api\.)github\.com\/)([\w.-]+\/[\w-][\w.-]*?)(?=\.git\b|[^\w.-]|$)/g)].map((m) => m[1]))];
+
+// Losse scripts (node pr.mjs merge 8, node merge.mjs eigenaar/repo 1): de aanroep staat dan in het bestand.
+function scriptMerge(deel, map, lees) {
+  const m = deel.match(new RegExp(VOOR + PROG(String.raw`node|bun|python[\d.]*|py|bash|sh|pwsh|powershell`) + String.raw`\s+(?:-\S+\s+)*("[^"]+"|'[^']+'|\S+\.(?:[cm]?js|ts|py|sh|ps1))(?:\s+(.*))?$`, "i"));
+  if (!m) return null;
+  const bron = m[1].replace(/^["']|["']$/g, ""), arg = m[2] ?? "";
+  let t;
+  try { t = lees(resolve(map, pad(bron))); } catch { return null; }
+  if (!MERGE_API.test(t) || !/\bPUT\b/i.test(t)) return null;
+  const keuze = /argv|\$1|\$args|param\s*\(/i.test(t);
+  if (keuze && !/merge|samenvoeg/i.test(`${bron.split(/[\\/]/).pop()} ${arg}`)) return null;
+  return {
+    repos: [...new Set([...repos(arg), ...[...arg.matchAll(/(?:^|[\s"'])([\w-][\w.-]*\/[\w-][\w.-]*)(?=["'\s]|$)/g)].map((x) => x[1]), ...(keuze ? [] : repos(t))])],
+    nr: arg.match(/(?:^|[\s"'#])(\d+)(?=["'\s]|$)/)?.[1] ?? "",
+  };
+}
+
+// { repos, nr } van de PR die het commando samenvoegt, of null. Lege repos: niet uit de tekst te halen.
+export function mergeVan(tool, invoer, cwd = ".", lees = (b) => readFileSync(b, "utf8")) {
   if (/merge_pull_request$/i.test(tool)) {
-    return { repo: `${invoer.owner}/${invoer.repo}`, nr: String(invoer.pullNumber ?? invoer.pull_number ?? "") };
+    return { repos: [`${invoer.owner}/${invoer.repo}`], nr: String(invoer.pullNumber ?? invoer.pull_number ?? "") };
   }
   const cmd = String(invoer?.command ?? "");
   for (const d of delen(cmd)) {
@@ -46,12 +66,16 @@ export function mergeVan(tool, invoer) {
       if (/--disable-auto/.test(d)) continue;
       const url = d.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/);
       const vlag = d.match(/(?:\s-R|--repo)[\s=]+["']?(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)/);
-      return { repo: url?.[1] ?? vlag?.[1] ?? "", nr: url?.[2] ?? d.match(/\bmerge\b.*?\s["']?#?(\d+)["']?(?:\s|$)/)?.[1] ?? "" };
+      return { repos: [url?.[1] ?? vlag?.[1]].filter(Boolean), nr: url?.[2] ?? d.match(/\bmerge\b.*?\s["']?#?(\d+)["']?(?:\s|$)/)?.[1] ?? "" };
     }
+    const s = scriptMerge(d, werkmap(cmd, cwd), lees);
+    if (s) return s;
   }
-  const api = cmd.match(/(?:repos\/([\w.-]+\/[\w.-]+)\/)?pulls\/(\$?[\w{}]+)\/merge\b/);
-  if (api && /\bPUT\b/i.test(cmd)) return { repo: api[1] ?? "", nr: /^\d+$/.test(api[2]) ? api[2] : "" };
-  if (/\bmergePullRequest\b/.test(cmd)) return { repo: "", nr: "" };
+  // curl, gh api, Invoke-RestMethod of een script in de opdracht zelf; een commitbericht of zoekopdracht telt niet.
+  const rest = delen(cmd).filter((d) => !/^(?:git|grep|rg|echo|select-string|findstr)\s/i.test(d)).join("\n");
+  if ((MERGE_API.test(rest) && /\bPUT\b/i.test(rest)) || /\bmergePullRequest\b/.test(rest)) {
+    return { repos: repos(cmd), nr: rest.match(/pulls\/(\d+)\/merge\b/)?.[1] ?? "" };
+  }
   return null;
 }
 
@@ -100,13 +124,26 @@ export function werkmap(cmd, cwd) {
 // Git Bash schrijft C:\x als /c/x.
 const pad = (p) => process.platform === "win32" ? p.replace(/^\/([a-z])\//i, "$1:/") : p;
 
-const draai = (prog, a, opt = {}) => execFileSync(prog, a, { encoding: "utf8", timeout: 12_000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"], ...opt }).trim();
+const draai = (prog, a, opt = {}) => execFileSync(prog, a, { encoding: "utf8", timeout: 8_000, windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }, ...opt }).trim();
 function repoVan(dir) {
   try { return draai("git", ["-C", dir, "remote", "get-url", "origin"]).match(/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1] ?? ""; } catch { return ""; }
 }
 const bestand = (repo) => join(MAP, `${repo.toLowerCase().replace("/", "__")}.json`);
 function log(regel) {
   try { mkdirSync(MAP, { recursive: true }); appendFileSync(join(MAP, "hook.log"), `${new Date().toISOString()} ${regel}\n`); } catch { /* log is bijzaak */ }
+}
+
+// De uitslag met fouten die bij deze merge hoort: van de genoemde repo's, anders van de map waarin gewerkt
+// wordt, en altijd van een repo waarvan de naam in de opdracht staat (repo in een variabele).
+export function foutVoor(uitslagen, namen, cmd) {
+  const n = namen.map((r) => r.toLowerCase());
+  return uitslagen.find((u) => u.stand === "fout" && (n.includes(u.repo.toLowerCase())
+    || new RegExp(`(?<![\\w.-])${u.repo.split("/")[1].replace(/[.]/g, "\\.")}(?![\\w-])`, "i").test(cmd))) ?? null;
+}
+function alleUitslagen() {
+  try {
+    return readdirSync(MAP).filter((f) => f.endsWith(".json")).flatMap((f) => { try { return [JSON.parse(readFileSync(join(MAP, f), "utf8"))]; } catch { return []; } });
+  } catch { return []; }
 }
 
 export function besluit({ zelfde, laatste, mislukteChecks, repo, nr }) {
@@ -117,27 +154,43 @@ export function besluit({ zelfde, laatste, mislukteChecks, repo, nr }) {
   return null;
 }
 
-function checks(repo, nr) {
+// Mislukte jobs op de laatste commit. Ook per stap kijken: met continue-on-error blijft een job met een
+// mislukte test groen.
+export function misluktIn(checkRuns, jobs) {
+  const fout = (c) => ["failure", "timed_out", "startup_failure"].includes(c);
+  return [...new Set([...checkRuns.filter((c) => fout(c.conclusion)), ...jobs.filter((j) => fout(j.conclusion) || (j.steps ?? []).some((s) => fout(s.conclusion)))].map((x) => x.name))];
+}
+async function checks(repo, nr) {
   if (!repo || !nr) return [];
   try {
-    const sha = draai("gh", ["api", `repos/${repo}/pulls/${nr}`, "--jq", ".head.sha"]);
-    return draai("gh", ["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`, "--jq",
-      '.check_runs[]|select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="startup_failure")|.name']).split(/\r?\n/).filter(Boolean);
+    const sleutel = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
+      || draai("git", ["credential", "fill"], { input: "protocol=https\nhost=github.com\n\n" }).match(/^password=(.*)$/m)?.[1];
+    const signal = AbortSignal.timeout(20_000);
+    const api = async (p) => {
+      const r = await fetch(`https://api.github.com/repos/${repo}/${p}`, { signal, headers: { accept: "application/vnd.github+json", "user-agent": "merge-hook", ...(sleutel && { authorization: `Bearer ${sleutel}` }) } });
+      if (!r.ok) throw new Error(`GitHub gaf ${r.status}`);
+      return r.json();
+    };
+    const sha = (await api(`pulls/${nr}`)).head.sha;
+    const [c, r] = await Promise.all([api(`commits/${sha}/check-runs?per_page=100`), api(`actions/runs?head_sha=${sha}&per_page=20`)]);
+    // Per workflow alleen de nieuwste run.
+    const nieuwste = [...new Map([...r.workflow_runs].sort((a, b) => a.run_number - b.run_number).map((x) => [x.workflow_id, x])).values()];
+    const jobs = (await Promise.all(nieuwste.map((x) => api(`actions/runs/${x.id}/jobs?per_page=100`)))).flatMap((x) => x.jobs);
+    return misluktIn(c.check_runs, jobs);
   } catch (e) { log(`controles van ${repo} PR ${nr} niet gelezen: ${String(e.message).split("\n")[0]}`); return []; }
 }
 
-export function verwerk(h) {
+export async function verwerk(h) {
   const cmd = String(h.tool_input?.command ?? ""), cwd = h.cwd || process.cwd();
   if (h.hook_event_name === "PreToolUse") {
-    const m = mergeVan(h.tool_name, h.tool_input ?? {});
+    const m = mergeVan(h.tool_name, h.tool_input ?? {}, cwd);
     if (!m) return null;
-    const repo = m.repo && !/[{$]/.test(m.repo) ? m.repo : repoVan(werkmap(cmd, cwd));
-    let laatste = null;
-    try { laatste = JSON.parse(readFileSync(bestand(repo), "utf8")); } catch { /* nog geen uitslag */ }
-    const zelfde = delen(cmd).some(isTest);
-    const weiger = besluit({ zelfde, laatste, repo, nr: m.nr })
-      ?? besluit({ mislukteChecks: checks(repo, m.nr), repo, nr: m.nr });
-    log(`${weiger ? "GEWEIGERD" : "toegelaten"} ${repo} PR ${m.nr || "?"}`);
+    const namen = m.repos.length ? m.repos : [repoVan(werkmap(cmd, cwd))].filter(Boolean);
+    const laatste = foutVoor(alleUitslagen(), namen, cmd);
+    const repo = laatste?.repo ?? namen[0] ?? "", nr = m.nr;
+    const weiger = besluit({ zelfde: delen(cmd).some(isTest), laatste, repo, nr })
+      ?? besluit({ mislukteChecks: namen.length === 1 ? await checks(namen[0], nr) : [], repo, nr });
+    log(`${weiger ? "GEWEIGERD" : "toegelaten"} ${repo || "?"} PR ${nr || "?"}`);
     return weiger && { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: weiger } };
   }
   const test = delen(cmd).filter(isTest);
@@ -155,7 +208,7 @@ export function verwerk(h) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const uit = verwerk(JSON.parse(readFileSync(0, "utf8").replace(/^\uFEFF/, "")));
+    const uit = await verwerk(JSON.parse(readFileSync(0, "utf8").replace(/^\uFEFF/, "")));
     if (uit) process.stdout.write(JSON.stringify(uit));
   } catch (e) { log(`hook mislukt: ${e.message}`); }
 }
