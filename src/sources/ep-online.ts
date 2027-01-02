@@ -1,5 +1,5 @@
 import type { AppConfig } from "../types.js";
-import { getJson } from "../utils/http.js";
+import { getJson, SourceRequestError } from "../utils/http.js"; // FORK: SourceRequestError (docs/FORK.md)
 import { InvalidInputError } from "../utils/response.js";
 
 /**
@@ -221,6 +221,10 @@ export class EpOnlineSource {
       headers,
       connector: "ep_online",
       ...EP_ONLINE_VERZOEK, // FORK (docs/FORK.md)
+    }).catch((error: unknown) => {
+      // FORK (docs/FORK.md): the API answers 404 for an address without a label; that is an empty result, not a failure.
+      if (error instanceof SourceRequestError && error.status === 404) return { data: [], meta: { url: error.endpoint } };
+      throw error;
     });
 
     const labels = asLabels(data);
@@ -232,6 +236,7 @@ export class EpOnlineSource {
       endpoint: meta.url,
       params,
       access_note:
+        (labels.length === 0 ? "Geen energielabel gevonden in EP-Online voor dit adres. " : "") + // FORK (docs/FORK.md)
         "Bron: EP-Online energielabelregister (RVO), publieke API v5. Alleen geregistreerde labels; een adres zonder label geeft een leeg resultaat.",
     };
   }

@@ -236,4 +236,4 @@ Merge 443765d: conflicten opgelost met behoud van `retryDelaysMs`, `dispatcher` 
 
 ## Wachttijd EP-Online (02-01-2027)
 
-`ep_online_energielabel` wacht 60 s op één poging (`EP_ONLINE_VERZOEK` in `src/sources/ep-online.ts`) in plaats van drie pogingen van 10 s. Aanleiding: aanvragen met een geldige sleutel kregen op 02-01-2027 binnen 10 s geen antwoord, terwijl `/Ping` en een aanvraag met een foute sleutel (401) binnen 0,3 s antwoordden. Geen herhaling, anders duurt één aanroep tot 3 minuten. Test: `tests/fork-ep-online.test.ts`.
+`ep_online_energielabel` wacht 60 s op één poging (`EP_ONLINE_VERZOEK` in `src/sources/ep-online.ts`) in plaats van drie pogingen van 10 s. Aanleiding: aanvragen met een geldige sleutel kregen op 02-01-2027 binnen 10 s geen antwoord, terwijl `/Ping` en een aanvraag met een foute sleutel (401) binnen 0,3 s antwoordden. Na het live zetten gemeten: antwoord na ongeveer 15 s. Geen herhaling, anders duurt één aanroep tot 3 minuten. Een adres zonder label geeft bij de API HTTP 404; de tool maakt daar een leeg resultaat van met de melding dat er geen label gevonden is. Test: `tests/fork-ep-online.test.ts`.
