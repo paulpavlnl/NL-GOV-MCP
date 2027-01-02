@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDecipheriv, generateKeyPairSync, privateDecrypt } from "node:crypto";
@@ -80,7 +80,7 @@ test("LisTARDIS: schrijven gaat naar de rij, ook een opdracht aan Claude; lezen 
     const res = Object.assign(new PassThrough(), { writeHead() {}, flushHeaders() {} });
     res.on("data", (d) => { uit += d; });
     const vraag = () => Object.assign(new PassThrough(), { setTimeout() {}, end(b) { door = String(b); } });
-    await stuurDoor(req, res, "listardis", { url: "https://x.test", kop: () => ({ authorization: "x" }) }, vraag, async (k, t) => { gezet.push([k, t]); return zet(); });
+    await stuurDoor(req, res, "listardis", { url: "https://x.test", kop: () => ({ authorization: "x" }) }, vraag, async (k, t) => { gezet.push([k, t]); return zet(); }, map);
     await new Promise((r) => setImmediate(r));
     return { door, gezet, tekst, uit: uit && JSON.parse(uit) };
   };
@@ -98,6 +98,7 @@ test("LisTARDIS: schrijven gaat naar de rij, ook een opdracht aan Claude; lezen 
   const onder = rijRegel({ method: "tools/call", params: { name: "create_node", arguments: { parentId: k, text: `[x](#/${k}) @Claude: bel` } } }, "z");
   assert.deepEqual([onder.a.parentId, onder.a.text], [`nieuw:${k}`, `[x](#/nieuw:${k}) @Claude: bel`]);
   assert.equal((await doen({ name: "create_node", arguments: { text: "@Claude: bel" } })).gezet.length, 1);
+  assert.equal(readdirSync(join(map, "data", "voorwerk", "opdrachten")).length, 1); // in de tijdelijke map, nooit tussen de echte opdrachten
   assert.equal(startOpdracht(regel, map), false);
   assert.equal(startOpdracht({ ...onder, k: "zzzzzzzz" }, map), true);
   const o = JSON.parse(readFileSync(join(map, "data", "voorwerk", "opdrachten", "zzzzzzzz.json"), "utf8"));
