@@ -75,7 +75,7 @@ test("zonder leesbare uitslag telt alleen wat vaststaat", () => {
   assert.equal(beoordeel("npm test > uit.txt; echo klaar", "klaar", false), null);
 });
 
-test("map volgt cd", () => assert.match(werkmap("cd /x/y && npm test", "/z"), /x.y$/));
+test("map volgt cd", () => assert.match(werkmap("cd /map/sub && npm test", "/elders"), /map.sub$/));
 
 test("hele keten: fout weigert, geslaagd en geen tests laten door, test en merge samen weigert", () => {
   const repo = mkdtempSync(join(tmpdir(), "repo-")), map = mkdtempSync(join(tmpdir(), "uitslag-"));
