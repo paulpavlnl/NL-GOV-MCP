@@ -19,7 +19,7 @@
  *
  * 5. Google Drive (back-up van C:\mcp en weg voor WhatsApp-bestanden): draait Drive, is C:\mcp gekoppeld en beweegt de
  *    wachtrij? Zo niet: eerst Drive herstarten (taak DriveHerstart, drive-herstart.ps1), pas als dat niet helpt één
- *    bericht in de LisTARDIS-Inbox. Elk uur een proefbestand (data\bewaking\drive-proef.txt) dat echt in Drive moet
+ *    melding aan Claude via de projecttaak (lukt die niet: in de LisTARDIS-Inbox). Elk uur een proefbestand (data\bewaking\drive-proef.txt) dat echt in Drive moet
  *    aankomen; na 3 uur niet aangekomen = storing. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
  *
  * Droog (niets herstarten, niets afvuren): --droog of WOONKAMER_BEWAKING_DROOG=1.
@@ -249,6 +249,15 @@ async function testAdapters() {
   return lijst;
 }
 
+/** Storing naar Claude (projecttaak); lukt dat niet, dan naar de LisTARDIS-Inbox. Geeft { ok, route, fout? }; gooit nooit. */
+export async function meldClaude({ titel, notitie }, { vuurFn = vuur, meldFn = meldListardis, inst = () => listardis(ROOT) } = {}) {
+  try { await vuurFn(`${titel}. ${notitie}`); return { ok: true, route: "Claude-taak" }; }
+  catch (e) {
+    const m = await meldFn({ titel, notitie, instellingen: inst() });
+    return { ok: m.ok, route: "LisTARDIS", fout: m.ok ? undefined : `${String(e.message).slice(0, 80)}; ${m.fout}` };
+  }
+}
+
 async function vuur(tekst) {
   const cfg = leesJson(TAAK, null);
   if (!cfg?.url || !cfg?.token) throw new Error("taak.json ontbreekt of is onvolledig");
@@ -359,7 +368,7 @@ async function main() {
   }
   if (!waStuk.length) delete staat.whatsapp;
 
-  // 5. Google Drive (back-up van C:\\mcp en WhatsApp-bestanden): eerst Drive herstarten, helpt dat niet dan één bericht in LisTARDIS
+  // 5. Google Drive (back-up van C:\\mcp en WhatsApp-bestanden): eerst Drive herstarten, helpt dat niet dan één melding aan Claude (reserve: LisTARDIS)
   const dr = (staat.drive ||= {});
   const gemeten = await meetDrive();
   const drive = beoordeelDrive(gemeten, (dr.rij ||= {}));
@@ -372,8 +381,8 @@ async function main() {
   } else if (drStap === "melden") {
     const titel = `Google Drive op de woonkamer-pc werkt niet goed: ${drive.oorzaak}`;
     const notitie = `Sinds ${tijd(dr.begin)}.${dr.herstart_om ? ` Drive is om ${tijd(dr.herstart_om)} vanzelf opnieuw opgestart; dat hielp niet.` : ""} C:\\mcp en nieuwe WhatsApp-bestanden komen nu niet in Drive. Uitleg voor een beheersessie: C:\\mcp\\CLAUDE.md, Google Drive (23-12-2026). Niets loskoppelen of verwijderen.`;
-    if (doe) { const m = await meldListardis({ titel, notitie, instellingen: listardis(ROOT) }); if (m.ok) dr.gemeld = nu(); log(`drive: melding ${m.ok ? "in LisTARDIS" : `mislukt: ${m.fout}`}`); }
-    else log(`zou in LisTARDIS melden: ${titel} | ${notitie}`);
+    if (doe) { const m = await meldClaude({ titel, notitie }); if (m.ok) dr.gemeld = nu(); log(`drive: melding ${m.ok ? `via ${m.route}` : `mislukt: ${m.fout}`}`); }
+    else log(`zou aan Claude melden: ${titel} | ${notitie}`);
   }
 
   // 6. Spraak, mapverwerking (Dropbox-map uitwerken): de dienst schrijft elke minuut wat er stilstaat; hier herstellen en melden

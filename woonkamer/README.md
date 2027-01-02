@@ -66,7 +66,7 @@ Geplande taak (SYSTEM, elke 2 minuten) start `C:\mcp\install\funnel-bewaking.ps1
    WhatsApp-bestanden lopen daarlangs. Drive moet draaien, `C:\mcp` moet gekoppeld zijn en de wachtrij moet bewegen
    (dezelfde stap twee uur vooraan met 50 of meer wachtende stappen = storing). Zo niet, dan start de waakhond Drive na
    6 minuten zelf opnieuw op (geplande taak `DriveHerstart`, `drive-herstart.ps1`, log `C:\mcp\logs\drive-herstart.log`).
-   Helpt dat binnen 30 minuten niet, dan één gewoon bericht in de LisTARDIS-Inbox; geen mail. Koppelingen en instellingen
+   Helpt dat binnen 30 minuten niet, dan één melding aan Claude via de projecttaak (lukt die niet: in de LisTARDIS-Inbox); geen mail. Koppelingen en instellingen
    van Drive blijven ongemoeid. Aanleiding: 18 tot 23-12-2026 hing de wachtrij zonder dat iemand het zag.
 
 **Proefbestand (24-12-2026):** de waakhond schrijft elk uur `C:\mcp\data\bewaking\drive-proef.txt` en kijkt of die versie in Drive

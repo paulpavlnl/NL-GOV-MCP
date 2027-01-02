@@ -16,8 +16,7 @@ import { dirname, join, relative } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { leesJson, publiekeUrl, services } from "../woonkamer.mjs";
-import { instellingen as listardis } from "../meldingen.mjs";
-import { meldListardis } from "../../scripts/meld-listardis.mjs";
+import { meldClaude } from "../bewaking.mjs";
 
 const HIER = dirname(fileURLToPath(import.meta.url));
 const ROOT = process.env.MCP_ROOT || "C:\\mcp";
@@ -254,7 +253,7 @@ async function maak() {
   const reeks = fouten.length ? (oud.reeks ?? 0) + 1 : 0;
   let gemeld = fouten.length ? oud.gemeld : null;
   if (reeks >= 2 && !gemeld) {
-    const m = await meldListardis({ titel: "Herstelkopie Claude lukt niet volledig", notitie: `Sinds twee rondes: ${fouten.slice(0, 5).join("; ")}. Uitleg: C:\\mcp\\CLAUDE.md, Herstelkopie.`, instellingen: listardis(ROOT) });
+    const m = await meldClaude({ titel: "Herstelkopie Claude lukt niet volledig", notitie: `Sinds twee rondes: ${fouten.slice(0, 5).join("; ")}. Uitleg: C:\\mcp\\CLAUDE.md, Herstelkopie.` });
     if (m.ok) gemeld = nu();
   }
   schrijf(STATUS, JSON.stringify({ laatste: nu(), goed: !fouten.length, fouten, reeks, gemeld, doel: DOEL, zips: stand.zips, controle: oud.controle }, null, 1));
