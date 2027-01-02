@@ -5,7 +5,8 @@ import http from "node:http";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { kies, paden, koppenHeen, stuurDoor, sleutelpagina } from "./doorgifte.mjs";
+import { createDecipheriv, generateKeyPairSync, privateDecrypt } from "node:crypto";
+import { kies, paden, koppenHeen, rijRegel, stuurDoor, sleutelpagina, verzegel } from "./doorgifte.mjs";
 
 const map = mkdtempSync(join(tmpdir(), "doorgifte-"));
 const luister = (f) => new Promise((k) => { const s = http.createServer(f).listen(0, "127.0.0.1", () => k({ s, basis: `http://127.0.0.1:${s.address().port}` })); });
@@ -68,4 +69,35 @@ test("sleutelpagina: weigert een foute sleutel, bewaart een goede en sluit dan",
   assert.ok(!(await r.text()).includes("goedesleutel"));
   assert.equal(JSON.parse(readFileSync(bestand, "utf8")).key, "goedesleutel");
   assert.equal((await post("goedesleutel")).status, 410);
+});
+
+test("LisTARDIS: schrijven gaat naar de rij, lezen en @Claude gaan door", async () => {
+  const doen = async (params, { zet = async () => ({ ok: true }) } = {}) => {
+    const { Readable, PassThrough } = await import("node:stream");
+    const tekst = JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params });
+    const req = Object.assign(Readable.from([Buffer.from(tekst)]), { method: "POST", headers: { "content-type": "application/json" } });
+    let door, uit = ""; const gezet = [];
+    const res = Object.assign(new PassThrough(), { writeHead() {}, flushHeaders() {} });
+    res.on("data", (d) => { uit += d; });
+    const vraag = () => Object.assign(new PassThrough(), { setTimeout() {}, end(b) { door = String(b); } });
+    await stuurDoor(req, res, "listardis", { url: "https://x.test", kop: () => ({ authorization: "x" }) }, vraag, async (k, t) => { gezet.push([k, t]); return zet(); });
+    await new Promise((r) => setImmediate(r));
+    return { door, gezet, tekst, uit: uit && JSON.parse(uit) };
+  };
+  const m = await doen({ name: "create_node", arguments: { target: "inbox", text: "Melk", clientRequestId: "q" } });
+  assert.equal(m.door, undefined);
+  assert.ok(!m.gezet[0][1].includes("Melk"));
+  const p = generateKeyPairSync("rsa", { modulusLength: 2048 }), d = JSON.parse(verzegel("Melk é", p.publicKey.export({ type: "spki", format: "pem" }))), b64 = (x) => Buffer.from(x, "base64");
+  const c = createDecipheriv("aes-256-gcm", privateDecrypt({ key: p.privateKey, oaepHash: "sha256" }, b64(d.sleutel)), b64(d.iv)); c.setAuthTag(b64(d.merk));
+  assert.equal(Buffer.concat([c.update(b64(d.data)), c.final()]).toString(), "Melk é");
+  const k = m.gezet[0][0].slice(4), regel = rijRegel({ method: "tools/call", params: { name: "create_node", arguments: { target: "inbox", text: "Melk", clientRequestId: "q" } } }, k);
+  assert.deepEqual([regel.s, regel.tool, regel.a], ["tool", "create_node", { target: "inbox", text: "Melk" }]);
+  assert.equal(m.uit.id, 7);
+  assert.equal(m.uit.result.structuredContent.node.id, k);
+  for (const p of [{ name: "get_node", arguments: { nodeId: "a" } }, { name: "create_node", arguments: { text: "@Claude: bel" } }]) { const d = await doen(p); assert.equal(d.door, d.tekst); assert.equal(d.gezet.length, 0); }
+  const onder = rijRegel({ method: "tools/call", params: { name: "create_node", arguments: { parentId: k, text: `[x](#/${k}) @Claude: bel` } } }, "z");
+  assert.deepEqual([onder.nu, onder.a.parentId, onder.a.text], [true, `nieuw:${k}`, `[x](#/nieuw:${k}) @Claude: bel`]);
+  assert.equal((await doen({ name: "create_reference", arguments: { nodeId: "a" } })).uit.result.isError, true);
+  const f = await doen({ name: "set_completion", arguments: { nodeId: "a", completed: true } }, { zet: async () => ({ ok: false, fout: "git" }) });
+  assert.equal(f.uit.result.isError, true);
 });

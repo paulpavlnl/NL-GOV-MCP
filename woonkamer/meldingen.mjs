@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Meldingen uit GitHub-workflows naar de LisTARDIS-Inbox. De workflows (e-Boekhouden, WhatsApp, Alimentatie, Overheidsdata)
- * zetten een bericht als meldingen/<sleutel>.json op de tak `meldingen` van hun repo; dit script haalt ze op en maakt de
- * taken aan met de gegevens die al op deze pc staan. Draait elk uur mee met `woonkamer.mjs update`; los: node meldingen.mjs
+ * Meldingen uit GitHub-workflows voor de LisTARDIS-Inbox. De workflows (e-Boekhouden, WhatsApp, Alimentatie, Overheidsdata)
+ * zetten een bericht als meldingen/<sleutel>.json op de tak `meldingen` van hun repo; dit script brengt ze over naar de tak
+ * `meldingen` van de privérepo workflowy-mcp. Daar haalt de taak "Portaal bijwerken" ze op voor de database van het Portaal; deze pc schrijft niet
+ * zelf in LisTARDIS (Paul 02-01-2027). Draait elk uur mee met `woonkamer.mjs update`; los: node meldingen.mjs
  *
- * Stand: data/meldingen/gedaan.json (elke melding één keer; mislukt = volgend uur opnieuw, met dezelfde clientRequestId).
+ * Stand: data/meldingen/gedaan.json (elke melding één keer; mislukt = volgend uur opnieuw).
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,12 +14,6 @@ import { fileURLToPath } from "node:url";
 import { meldListardis } from "../scripts/meld-listardis.mjs";
 
 export const REPOS = ["e-boekhouden-mcp", "whatsapp-mcp", "alimentatie-mcp", "NL-GOV-MCP"];
-
-export function instellingen(root) {
-  try { const j = JSON.parse(readFileSync(join(root, "secrets", "listardis.json"), "utf8")); if (j.url && j.token) return { url: j.url, token: j.token }; } catch { /* tekstbestand */ }
-  try { const [url, token] = readFileSync(join(root, "listardis", "listardis.txt"), "utf8").trim().split(/\r?\n/).map((x) => x.trim()); if (url && token) return { url, token }; } catch { /* geen */ }
-  return null;
-}
 
 /** Berichten van één repo: [{ sleutel, titel, notitie }], of null als de tak niet op te halen is. */
 function lees(map, repo) {
@@ -32,7 +27,7 @@ function lees(map, repo) {
   return uit;
 }
 
-export async function verwerk({ root, log = console.log, leesFn = lees, meldFn = meldListardis, inst = instellingen(root) }) {
+export async function verwerk({ root, log = console.log, leesFn = lees, meldFn = meldListardis }) {
   const map = join(root, "data", "meldingen"), stand = join(map, "gedaan.json"), git = join(map, "git");
   mkdirSync(git, { recursive: true });
   spawnSync("git", ["init", "--quiet", "--bare"], { cwd: git, windowsHide: true });
@@ -44,8 +39,8 @@ export async function verwerk({ root, log = console.log, leesFn = lees, meldFn =
     if (!berichten) { goed = false; log(`meldingen: tak meldingen van ${repo} niet opgehaald`); continue; }
     for (const b of berichten) {
       if (gedaan[b.sleutel]) continue;
-      const r = inst ? await meldFn({ ...b, instellingen: inst }) : { ok: false, fout: "geen gegevens voor LisTARDIS op deze pc" };
-      log(`meldingen: ${b.sleutel} ${r.ok ? `in LisTARDIS (${r.id ?? "ok"})` : `mislukt: ${r.fout}`}`);
+      const r = await meldFn({ titel: b.titel, notitie: b.notitie });
+      log(`meldingen: ${b.sleutel} ${r.ok ? `klaargezet voor LisTARDIS (${r.id ?? "ok"})` : `mislukt: ${r.fout}`}`);
       if (!r.ok) { goed = false; continue; }
       gedaan[b.sleutel] = { id: r.id ?? null, tijd: new Date().toISOString() };
       writeFileSync(stand, JSON.stringify(gedaan, null, 1));

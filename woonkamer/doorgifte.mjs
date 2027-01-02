@@ -10,13 +10,17 @@
  * De paden maakt de proxy zelf aan in data/doorgifte.json; ander pad = ander adres (bestand aanpassen, proxy herstarten).
  * Sleutels: secrets/composio.json ({ "key" }) en secrets/listardis.json of listardis/listardis.txt; per verzoek gelezen.
  * Zolang de Composio-sleutel ontbreekt, kan die eenmalig worden ingevoerd op /composio/sleutel/<geheim>; daarna is die pagina dicht.
+ * Schrijven in LisTARDIS gaat niet rechtstreeks door (Paul 02-01-2027): de aanroep komt versleuteld op de tak `meldingen` van workflowy-mcp,
+ * de taak "Portaal bijwerken" zet hem in de database van het Portaal en die werkt LisTARDIS af en toe bij. Lezen, en een
+ * opdracht met @Claude, gaan wel meteen door.
  * Nooit loggen: pad, koppen of inhoud.
  */
 import https from "node:https";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, publicEncrypt, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { maakTipuapp } from "./tipuapp.mjs";
+import { zetOpTak } from "../scripts/meld-listardis.mjs";
 
 const ROOT = process.env.MCP_ROOT || "C:\\mcp";
 const PADEN = join(ROOT, "data", "doorgifte.json");
@@ -80,11 +84,67 @@ function fout(res, status, tekst) {
   res.end(JSON.stringify({ error: tekst }));
 }
 
-export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request) {
+const SCHRIJFT = new Set(["create_node", "edit_node", "move_node", "schedule_node", "set_calendar_category", "set_completion", "append_to_node", "edit_remark", "update_tags", "delete_node", "configure_arc", "log_arc_activity"]);
+/** Deze maken punten buiten de rij om; een gewoon create_node doet hetzelfde. Mini Apps en inrichting (write_mini_app, configure_checklist) gaan door. */
+const NIET = new Set(["create_node_with_transmogrifier", "create_reference"]);
+let volgnr = 0;
+
+/** Nummers die hier zijn uitgegeven en nog niet in LisTARDIS bestaan; bewaard, zodat ze na een herstart nog kloppen. */
+const EIGEN = join(ROOT, "data", "doorgifte-rij.json");
+export const eigen = new Set(Array.isArray(json(EIGEN)) ? json(EIGEN) : []);
+function onthoud(k) {
+  eigen.add(k);
+  while (eigen.size > 2000) eigen.delete(eigen.values().next().value);
+  try { mkdirSync(dirname(EIGEN), { recursive: true }); writeFileSync(EIGEN, JSON.stringify([...eigen])); } catch { /* dan alleen tot de herstart */ }
+}
+const NUMMER = /(?<!nieuw:)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const metNieuw = (x) => JSON.parse(JSON.stringify(x).replace(NUMMER, (i) => (eigen.has(i) ? `nieuw:${i}` : i)));
+
+/** De regel voor de database bij een schrijfaanroep van LisTARDIS; undefined als de aanroep gewoon door mag. */
+export function rijRegel(bericht, k) {
+  const { name: tool, arguments: a = {} } = bericht?.params ?? {};
+  if (bericht?.method !== "tools/call" || !SCHRIJFT.has(tool)) return undefined;
+  const { expectedRevision, clientRequestId, idempotencyKey, descendants, ...rest } = a, args = metNieuw(rest), opdracht = /@claude\b/i.test(JSON.stringify(a));
+  // Een opdracht aan Claude gaat meteen, tenzij hij hangt aan een punt dat zelf nog in de rij staat: dan als eerste daarna.
+  if (opdracht && !JSON.stringify(args).includes("nieuw:")) return undefined;
+  const vast = { bron: "koppeling pc", sinds: new Date().toISOString(), n: volgnr++, poging: 0, ...(opdracht ? { nu: true } : {}) };
+  return tool === "delete_node" ? { s: "weg", id: args.nodeId, ...vast } : { s: "tool", tool, a: args, ...vast, k };
+}
+
+/** Inhoud alleen leesbaar voor de taak in Claude: de regels kunnen gegevens van cliënten bevatten. */
+export function verzegel(tekst, pem = readFileSync(new URL("./meld-openbaar.pem", import.meta.url), "utf8")) {
+  const sleutel = randomBytes(32), iv = randomBytes(12), c = createCipheriv("aes-256-gcm", sleutel, iv);
+  const data = Buffer.concat([c.update(tekst, "utf8"), c.final()]);
+  return JSON.stringify({ v: 1, sleutel: publicEncrypt({ key: pem, oaepHash: "sha256" }, sleutel).toString("base64"), iv: iv.toString("base64"), merk: c.getAuthTag().toString("base64"), data: data.toString("base64") });
+}
+
+/** Schrijfaanroep klaarzetten; true als het verzoek hier is beantwoord. */
+export async function naarRij(tekst, res, zet = zetOpTak) {
+  let b;
+  try { b = JSON.parse(tekst); } catch { return false; }
+  const k = randomUUID(), r = rijRegel(b, k), niet = NIET.has(b?.params?.name);
+  if (!r && !niet && !(Array.isArray(b) && b.some((x) => rijRegel(x, k)))) return false;
+  const klaar = r ? await zet(`rij-${k}`, verzegel(JSON.stringify({ rij: r, tijd: r.sinds }))) : { ok: false, fout: niet ? "gebruik create_node" : "één aanroep per verzoek" };
+  if (klaar.ok && r.tool === "create_node") onthoud(k);
+  const id = b?.params?.arguments?.nodeId ?? k;
+  const uit = { ok: true, node: { id, sourceId: id }, uitleg: "Staat in de database van het Portaal en komt binnen enkele uren in LisTARDIS. Dit nummer is te gebruiken als parentId of nodeId in een volgende wijziging." };
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ jsonrpc: "2.0", id: b.id ?? null, result: klaar.ok ? { content: [{ type: "text", text: JSON.stringify(uit) }], structuredContent: uit } : { isError: true, content: [{ type: "text", text: `Niet bewaard: ${klaar.fout}` }] } }));
+  return true;
+}
+
+export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = https.request, zet = zetOpTak) {
   if (!["POST", "GET", "DELETE"].includes(req.method)) return fout(res, 405, "methode niet toegestaan");
   let geheim;
   try { geheim = await doel.kop(); } catch (e) { return fout(res, 502, `${naam} antwoordt niet (${e.code || e.name})`); }
   if (!geheim) return fout(res, 503, `sleutel voor ${naam} ontbreekt`);
+  let inhoud;
+  if (naam === "listardis" && req.method === "POST") {
+    const delen = []; let n = 0;
+    for await (const d of req) { delen.push(d); if ((n += d.length) > 30e6) return fout(res, 413, "te groot"); }
+    inhoud = Buffer.concat(delen);
+    if (await naarRij(inhoud.toString("utf8"), res, zet)) return;
+  }
   const uit = vraag(doel.url, { method: req.method, headers: koppenHeen(req.headers, geheim) }, (a) => {
     // Een geweigerde sleutel is hier een fout van de proxy; 401 zou de client om OAuth laten vragen.
     if (a.statusCode === 401) doel.verlopen?.();
@@ -97,7 +157,7 @@ export async function stuurDoor(req, res, naam, doel = doelen[naam], vraag = htt
   uit.setTimeout(TIJD_MS, () => uit.destroy(new Error("time-out")));
   uit.on("error", (e) => fout(res, 502, `${naam} antwoordt niet (${e.code || e.message})`));
   res.on("close", () => uit.destroy());
-  req.pipe(uit);
+  if (inhoud) uit.end(inhoud); else req.pipe(uit);
 }
 
 async function keur(key) {

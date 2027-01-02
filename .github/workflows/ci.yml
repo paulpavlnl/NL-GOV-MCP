@@ -135,7 +135,7 @@ jobs:
 # keep the job perpetually red. Run it locally when validating connectors.
 
   melden:
-    # FORK: mislukte stappen van de jobs hierboven als bericht op de tak `meldingen`; de woonkamer-pc zet ze in LisTARDIS.
+    # FORK: mislukte stappen van de jobs hierboven als bericht op de tak `meldingen`; de taak Portaal bijwerken zet ze in de database van het Portaal.
     name: Mislukking melden in LisTARDIS (geen faalmail)
     needs: [workflows, build-and-test, cli]
     if: always() && !cancelled()

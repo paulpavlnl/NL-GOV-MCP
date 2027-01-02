@@ -84,10 +84,10 @@ test("spraak: geen stand, verse stand, storingen en verouderde stand", () => {
 test("melding gaat eerst naar Claude en alleen bij een fout naar LisTARDIS", async () => {
   const naar = [];
   const meldFn = async (m) => { naar.push(m.titel); return { ok: true }; };
-  const goed = await meldClaude({ titel: "t", notitie: "n" }, { vuurFn: async (x) => { naar.push(x); }, meldFn, inst: () => null });
+  const goed = await meldClaude({ titel: "t", notitie: "n" }, { vuurFn: async (x) => { naar.push(x); }, meldFn });
   assert.deepEqual([goed.route, naar], ["Claude-taak", [`t. n ${MELD_PAUL}`]]);
   const vuurFn = async () => { throw new Error("fire 401"); };
-  assert.equal((await meldClaude({ titel: "t", notitie: "n" }, { vuurFn, meldFn, inst: () => null })).route, "LisTARDIS");
-  const dicht = await meldClaude({ titel: "t", notitie: "n" }, { vuurFn, meldFn: async () => ({ ok: false, fout: "x" }), inst: () => null });
+  assert.equal((await meldClaude({ titel: "t", notitie: "n" }, { vuurFn, meldFn })).route, "LisTARDIS");
+  const dicht = await meldClaude({ titel: "t", notitie: "n" }, { vuurFn, meldFn: async () => ({ ok: false, fout: "x" }) });
   assert.equal(dicht.ok, false);
 });
